@@ -55,6 +55,7 @@
 
 import { DB } from './db';
 import { blobStore } from './blobStore';
+import { iterateExtraRefChunks, rowText, type RefChunk } from './emBlobRefSources'; // [EM: blob-gc-all-stores]
 import { tryAcquireMaintenanceLock, releaseMaintenanceLock, currentMaintenanceHolder } from './maintenanceLock';
 
 // 引用面里的 17 张表。名字与 db.ts 的 STORE_* 常量值一一对应
@@ -93,16 +94,27 @@ const PAGE_SIZE = 200;
  * 枚举中任何一步出错都直接上抛——SDK 的安全阀会整轮放弃（aborted: true，一个不删），
  * 绝不能在这里吞错静默跳过，那等于把出错的面当「没有引用」。
  */
+// [EM-START: blob-gc-all-stores] 带出处的枚举；gc 和「图都在哪」共用同一份扫描
 async function* iterateRefSources(): AsyncGenerator<string> {
+    for await (const chunk of iterateLabeledRefChunks()) yield chunk.text;
+}
+
+export async function* iterateLabeledRefChunks(): AsyncGenerator<RefChunk> {
+    yield* iterateListedRefChunks();
+    yield* iterateExtraRefChunks(new Set(REF_SOURCE_STORES));
+}
+// [EM-END: blob-gc-all-stores]
+
+async function* iterateListedRefChunks(): AsyncGenerator<RefChunk> {
     // 表面：按主键分页逐行吐 JSON。
     for (const storeName of REF_SOURCE_STORES) {
         let afterKey: IDBValidKey | null = null;
         for (;;) {
             const { rows, lastKey } = await DB.getStoreRowsPage(storeName, afterKey, PAGE_SIZE);
             for (const row of rows) {
-                const text = JSON.stringify(row);
+                const text = rowText(row); // [EM: blob-gc-all-stores]
                 // JSON.stringify(undefined) 是 undefined（不是字符串），跳过这类空洞行
-                if (typeof text === 'string') yield text;
+                if (text !== null) yield { db: 'AetherOS_Data', store: storeName, text };
             }
             if (lastKey === null || rows.length < PAGE_SIZE) break;
             afterKey = lastKey;
@@ -117,7 +129,7 @@ async function* iterateRefSources(): AsyncGenerator<string> {
         if (key === null) continue;
         localValues.push(localStorage.getItem(key) ?? '');
     }
-    yield* localValues;
+    for (const text of localValues) yield { db: '', store: 'assets', text }; // 外观类设置，归外观
 }
 
 /**

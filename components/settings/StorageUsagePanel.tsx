@@ -22,12 +22,15 @@ import { trackEvent } from '../../utils/analytics';
 import { F, R, STATUS } from '../../utils/clayTokens'; // [EM: settings-subpages-f]
 import { SETTINGS_HUE } from './SettingsHome';
 import { Group, Page, Row, resultSub } from './SettingsParts';
+import StorageCleanup from './StorageCleanup'; // [EM: storage-cleanup]
+import { measureOfflineCache, measurePrivateFiles } from '../../utils/emStorageCleanup'; // [EM: storage-cleanup]
 
 /**
  * 算好的结果放模块级缓存：SettingsSection 收起时会把子树整个卸载，
  * 不缓存的话用户每收一次再展开就得重算一遍。要最新数字点「重新计算」。
  */
 let cachedBreakdown: StorageBreakdown | null = null;
+let cachedExtras: { cache: number | null; files: number | null } | null = null; // [EM: storage-cleanup]
 
 /**
  * 分类合计和 estimate() 总量差多少才值得单独交代。
@@ -67,7 +70,7 @@ function describeOptimizeResult(r: OptimizeResult): string {
         parts.push(`已把 ${r.converted} 张图片转为二进制存储，释放约 ${formatBytes(Math.max(0, r.bytesBefore - r.bytesAfter))}`);
     }
     if (r.mergedDuplicates > 0) {
-        parts.push(`把 ${r.mergedDuplicates} 份重复的图片并成了一份，约 ${formatBytes(r.reclaimableBytes)} 会在下次清理时释放`);
+        parts.push(`把 ${r.mergedDuplicates} 份重复的图片并成了一份，约 ${formatBytes(r.reclaimableBytes)} 在下面「看看图都在哪」里清掉后释放`);
     }
     if (r.vectorsCompacted > 0) {
         parts.push(`把 ${r.vectorsCompacted} 条记忆向量压成了紧凑格式`);
@@ -95,6 +98,7 @@ const StorageUsagePanel: React.FC = () => {
 
     const [expanded, setExpanded] = useState(false);
     const [breakdown, setBreakdown] = useState<StorageBreakdown | null>(cachedBreakdown);
+    const [extras, setExtras] = useState(cachedExtras); // [EM: storage-cleanup]
     const [computing, setComputing] = useState(false);
     const [progress, setProgress] = useState<BreakdownProgress | null>(null);
     const [breakdownError, setBreakdownError] = useState(false);
@@ -126,6 +130,11 @@ const StorageUsagePanel: React.FC = () => {
                 if (aliveRef.current) setProgress(p);
             });
             cachedBreakdown = result;
+            // [EM-START: storage-cleanup]
+            const nextExtras = { cache: await measureOfflineCache(), files: await measurePrivateFiles() };
+            cachedExtras = nextExtras;
+            if (aliveRef.current) setExtras(nextExtras);
+            // [EM-END: storage-cleanup]
             if (aliveRef.current) setBreakdown(result);
         } catch {
             if (aliveRef.current) setBreakdownError(true);
@@ -189,7 +198,7 @@ const StorageUsagePanel: React.FC = () => {
 
     // estimate() 的总量还包含 Cache Storage（离线缓存的 JS / 图片）这类我们碰不到的东西，
     // 所以分类合计天然会少一截。差得多的时候单独列一行，省得用户以为数字对不上。
-    const otherUsage = usage != null && breakdown != null ? usage - breakdown.totalBytes : null;
+    const otherUsage = usage != null && breakdown != null ? usage - breakdown.totalBytes - (extras?.cache ?? 0) - (extras?.files ?? 0) : null; // [EM: storage-cleanup]
     const showOtherUsage = otherUsage != null && otherUsage > 0 && (
         otherUsage >= OTHER_USAGE_MIN_BYTES || (usage != null && usage > 0 && otherUsage / usage >= OTHER_USAGE_MIN_RATIO)
     );
@@ -247,10 +256,12 @@ const StorageUsagePanel: React.FC = () => {
                 )}
             </Group>
 
+            <StorageCleanup onCleaned={refreshOverview} />{/* [EM: storage-cleanup] */}
+
             <Group title="都是什么占的" foot={breakdown && !computing ? [
                 breakdown.categories.some(c => c.estimated) ? '标「约」的是抽样估算' : '',
                 breakdown.calibrated ? '各项已按实际占用折算，比数据本身小一些' : '',
-                showOtherUsage ? '「网页缓存等」是离线缓存这类系统占用，删不掉也不用管' : '',
+                showOtherUsage ? '「数据库空档和其他」是总量减去上面各项剩下的：删过的东西数据库不一定马上把地方还回来，加上估算误差' : '', // [EM: storage-cleanup]
                 breakdown.failedStores.length > 0 ? `有 ${breakdown.failedStores.length} 张表没读出来` : '',
             ].filter(Boolean).join('；') || undefined : undefined}>
                 {!expanded && <Row title="算一下" sub="要翻一遍数据库，几秒钟" tone="link" onClick={handleToggle} />}
@@ -263,7 +274,11 @@ const StorageUsagePanel: React.FC = () => {
                 {expanded && !computing && breakdown && breakdown.categories.map(c => (
                     <Row key={c.key} title={c.label} value={`${c.estimated ? '约 ' : ''}${formatBytes(c.bytes)}`} />
                 ))}
-                {expanded && !computing && breakdown && showOtherUsage && <Row title="网页缓存等" value={`约 ${formatBytes(otherUsage)}`} />}
+                {/* [EM-START: storage-cleanup] */}
+                {expanded && !computing && breakdown && !!extras?.cache && <Row title="离线缓存（断网也能打开）" value={formatBytes(extras.cache)} />}
+                {expanded && !computing && breakdown && !!extras?.files && <Row title="恢复备份的中转文件" value={formatBytes(extras.files)} />}
+                {/* [EM-END: storage-cleanup] */}
+                {expanded && !computing && breakdown && showOtherUsage && <Row title="数据库空档和其他" value={`约 ${formatBytes(otherUsage)}`} />}
                 {expanded && !computing && breakdown && breakdown.categories.length === 0 && !showOtherUsage && <Row title="还没有存下什么数据" />}
                 {expanded && !computing && breakdown && <Row title="重新计算" tone="link" onClick={() => void runBreakdown()} />}
             </Group>
