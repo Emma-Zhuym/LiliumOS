@@ -49,10 +49,11 @@ describe('M2 ChatApp interaction adaptation', () => {
         expect(analysis.impulse.energy).toBeGreaterThan(analysis.trend.energy);
 
         const guidance = renderInteractionAdaptationGuidance(analysis);
-        expect(guidance).toContain('这一轮的步伐');
-        expect(guidance).toContain('稍短');
-        expect(guidance).toContain('更高的兴致');
+        expect(guidance).toContain('这一轮和最近几轮有明显变化');
+        expect(guidance).toContain('明显变短');
+        expect(guidance).toContain('兴致比平时高');
         expect(guidance).toContain('语言气质');
+        expect(guidance).not.toMatch(/收住|热场|硬凑/);
         expect(guidance).not.toContain('啊啊啊我过啦');
     });
 
