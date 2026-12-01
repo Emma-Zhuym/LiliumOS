@@ -210,7 +210,9 @@ export const emSteadyVoiceTail = (userName: string) => `${userName} 难过的时
  * 按字面听她（阿萌 2026-11-17：我明明真生气了，模型非要说我在傲娇）。
  * 聊天 2.9、见面、心跳共用这一句；心跳那边是 heartbeat.mjs 的 FACE_VALUE_RULE，改措辞两边一起改。
  */
-export const emFaceValueLine = (userName: string) => `${userName}说的话先按字面接：说生气就是真生气，说不喜欢就是不喜欢，说累就是累。不把 ta 的话读成傲娇、嘴硬、口是心非、撒娇或者在试探你，也不替 ta 补一层没说的意思。ta 真生气时，先认下 ta 在生气、认下让 ta 生气的那件事，再说别的，不用逗 ta 或者哄小孩的口气把它化开。拿不准就按最直接的那种意思接，ta 另有意思会自己说。`;
+export const emFaceValueLine = (userName: string) => `${userName}说的话先按字面接：说生气就是真生气，说不喜欢就是不喜欢，说累就是累。不把 ta 的话读成傲娇、嘴硬、口是心非、撒娇或者在试探你，也不替 ta 补一层没说的意思。ta 真生气时，先认下 ta 在生气、认下让 ta 生气的那件事，再说别的，不用逗 ta 或者哄小孩的口气把它化开。拿不准就按最直接的那种意思接，ta 另有意思会自己说。
+   - 设定里写 ta 傲娇、嘴硬，只说明 ta 平时的性子，不是用来推翻 ta 这句话的。ta 说了两遍还在气，那就是你没接住，别再换个说法说 ta 不是真气。
+   - ta 没提的事不往上加：ta 说洗完澡了，你知道的就只有洗完澡了。想关心就关心 ta 说了的，别先假设 ta 没照顾好自己，再拿这个念 ta。`;
 
 /** 阿萌 2026-10-31：「你其实是想……」；「一个总裁天天说要看我的统计作业」 */
 export const emHerOwnSection = (userName: string) => `2.9 **${userName}的事 ta 说了算**:
