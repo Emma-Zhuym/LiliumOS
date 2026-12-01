@@ -1392,6 +1392,29 @@ export const DB = {
     });
   },
 
+  // [EM-START: boot-assets] 开机只取桌面要用的几类素材（壁纸、字体、图标、小组件、外观预设、桌面装饰）。
+  // 这张表里还躺着语音、语音合成缓存、生成的歌，整表 getAll 会把它们一起读进内存。思路参考上游 ef1e15a8
+  getBootAssets: async (): Promise<{id: string, data: string}[]> => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_ASSETS, 'readonly');
+      const store = tx.objectStore(STORE_ASSETS);
+      const rows: {id: string, data: string}[] = [];
+      for (const key of ['wallpaper', 'lock_wallpaper', 'launcherWidgetImage', 'custom_font_data']) {
+        const req = store.get(key);
+        req.onsuccess = () => { if (req.result) rows.push(req.result); };
+      }
+      for (const prefix of ['icon_', 'widget_', 'deco_', 'appearance_preset_']) {
+        const req = store.getAll(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+        req.onsuccess = () => { rows.push(...(req.result || [])); };
+      }
+      tx.oncomplete = () => resolve(rows);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('getBootAssets aborted'));
+    });
+  },
+  // [EM-END: boot-assets]
+
   getAsset: async (id: string): Promise<string | null> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {

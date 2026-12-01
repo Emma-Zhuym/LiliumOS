@@ -9,7 +9,7 @@ import { ProactiveChat } from '../utils/proactiveChat';
 import { ContextBuilder } from '../utils/context';
 import { ChatParser } from '../utils/chatParser';
 // 思考链 / HTML / MCD / memoryPalace 注入已下沉到 chatRequestPayload；这里不再直接调用
-import { useMusic, loadMusicHooks } from '../context/MusicContext';
+import { loadMusicCfgStandalone, loadMusicHooks, loadMusicPlaybackSnapshot } from '../context/MusicContext'; // [EM: chat-music-snapshot]
 import { processNewMessagesWithAutoArchive } from '../utils/memoryPalace/autoArchive';
 import { incrementDigestRound, runCognitiveDigestion, detectPersonalityStyle } from '../utils/memoryPalace';
 // evolveFlowNarrative 保留为低频深刷新备用，日常意识流由副 API 的情绪评估同轮产出（innerState 字段）
@@ -532,7 +532,8 @@ export const useChatAI = ({
 }: UseChatAIProps) => {
     
     // 音乐上下文 — 用于聊天时注入"user 正在听什么 + 当前歌词窗口"
-    const music = useMusic();
+    // [EM: chat-music-snapshot] 不订阅音乐上下文（放歌时每秒都变，整个聊天页跟着重画），发送那一刻读快照
+    const readMusic = () => loadMusicPlaybackSnapshot();
 
     const [localTyping, setLocalTyping] = useState(false);
     const characterTyping = useSyncExternalStore(subscribeChatReplies, () => isChatReplyActive(char?.id), () => false);
@@ -621,11 +622,11 @@ export const useChatAI = ({
     // 重建 listener (切角色), 避免 music 每秒 tick 一次都 remove+addEventListener.
     const emotionEvalDepsRef = useRef({
         userProfile, groups, emojis, categories, realtimeConfig, apiConfig, apiPresets,
-        translationConfig, music, evolvedNarrative,
+        translationConfig, evolvedNarrative,
     });
     emotionEvalDepsRef.current = {
         userProfile, groups, emojis, categories, realtimeConfig, apiConfig, apiPresets,
-        translationConfig, music, evolvedNarrative,
+        translationConfig, evolvedNarrative,
     };
 
     useEffect(() => {
@@ -674,15 +675,7 @@ export const useChatAI = ({
                     contextLimit: Math.max(1, contextMsgs.length),
                     realtimeConfig: deps.realtimeConfig,
                     innerState: deps.evolvedNarrative || undefined,
-                    musicSnapshot: {
-                        current: deps.music.current,
-                        playing: deps.music.playing,
-                        lyric: deps.music.lyric,
-                        activeLyricIdx: deps.music.activeLyricIdx,
-                        listeningTogetherWith: deps.music.listeningTogetherWith,
-                        cfg: deps.music.cfg,
-                        recentTrackChange: deps.music.recentTrackChange,
-                    },
+                    musicSnapshot: readMusic() ?? undefined, // [EM: chat-music-snapshot]
                     translationConfig: deps.translationConfig,
                     htmlMode: { enabled: !!(evalChar as any).htmlModeEnabled, customPrompt: (evalChar as any).htmlModeCustomPrompt },
                     thinkingChain: { enabled: !!(evalChar as any).showThinkingChain, customPrompt: (evalChar as any).thinkingChainCustomPrompt },
@@ -1102,6 +1095,8 @@ export const useChatAI = ({
                 realtimeConfig,
                 innerState: skipEmotionInjection ? undefined : (evolvedNarrative || undefined),
                 userListeningContext: (() => {
+                    const music = readMusic(); // [EM: chat-music-snapshot]
+                    if (!music) return null;
                     if (music.current && music.playing && music.lyric.length > 0) {
                         const idx = music.activeLyricIdx;
                         if (idx >= 0) {
@@ -1126,9 +1121,11 @@ export const useChatAI = ({
                     }
                     return null;
                 })(),
-                isListeningTogether: !!(music.current && music.playing && music.listeningTogetherWith.includes(char.id)),
-                musicCfg: music.cfg,
-                recentTrackChange: music.recentTrackChange,
+                // [EM-START: chat-music-snapshot]
+                isListeningTogether: (() => { const music = readMusic(); return !!(music?.current && music.playing && music.listeningTogetherWith.includes(char.id)); })(),
+                musicCfg: readMusic()?.cfg ?? loadMusicCfgStandalone(),
+                recentTrackChange: readMusic()?.recentTrackChange,
+                // [EM-END: chat-music-snapshot]
                 translationConfig,
                 htmlMode: { enabled: !!(char as any).htmlModeEnabled, customPrompt: (char as any).htmlModeCustomPrompt },
                 thinkingChain: { enabled: !!(char as any).showThinkingChain, customPrompt: (char as any).thinkingChainCustomPrompt },

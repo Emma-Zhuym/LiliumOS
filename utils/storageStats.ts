@@ -14,6 +14,7 @@
  */
 
 import { openDB } from './db';
+import { categoryOfAssetKey, categoryOfStore, DATABASE_CATEGORY, STORAGE_CATEGORY_LABELS, type StorageCategoryKey } from './storageCategories'; // [EM: storage-by-app]
 
 // ─── 概览：浏览器给了多少、给不给「别清我」的许可 ──────────────────
 
@@ -92,59 +93,15 @@ export async function requestPersistentStorage(): Promise<boolean> {
 
 // ─── 分类 ──────────────────────────────────────────────────────
 
-export type StorageCategoryKey = 'media' | 'chat' | 'characters' | 'memory' | 'activeMsg' | 'other';
-
-export const STORAGE_CATEGORY_LABELS: Record<StorageCategoryKey, string> = {
-    media: '图片与媒体',
-    chat: '聊天记录',
-    characters: '角色与模型',
-    memory: '记忆宫殿',
-    activeMsg: '主动消息',
-    other: '其他 App 数据',
-};
-
-/** 显示顺序：大头在前，「其他」永远垫底。 */
-export const STORAGE_CATEGORY_ORDER: StorageCategoryKey[] = ['media', 'chat', 'characters', 'memory', 'activeMsg', 'other'];
-
-/**
- * 表名 → 类别。没列进来的表一律落到 other，所以以后新加表不会从统计里消失，
- * 只是暂时归在「其他 App 数据」里 —— 总量永远是对的。
- */
-const STORE_CATEGORY: Record<string, StorageCategoryKey> = {
-    // 聊天
-    messages: 'chat',
-    groups: 'chat',
-    scheduled_messages: 'chat',
-    // 角色
-    characters: 'characters',
-    character_groups: 'characters',
-    worldbooks: 'characters',
-    cc_custom_parts: 'characters',
-    // 图片 / 外观
-    assets: 'media',
-    emojis: 'media',
-    emoji_categories: 'media',
-    gallery: 'media',
-    themes: 'media',
-    journal_stickers: 'media',
-    // 记忆宫殿
-    memory_nodes: 'memory',
-    memory_vectors: 'memory',
-    memory_links: 'memory',
-    memory_batches: 'memory',
-    topic_boxes: 'memory',
-    anticipations: 'memory',
-    event_boxes: 'memory',
-    room_plates: 'memory',
-    digest_reports: 'memory',
-};
+// [EM: storage-by-app] 类别、表名 / 库名 / assets 前缀怎么归，都在 storageCategories.ts
+export { STORAGE_CATEGORY_LABELS, categoryOfStore };
+export type { StorageCategoryKey };
 
 /** 图片和模型混住的那张表，二进制部分要按 MIME 二次分流。 */
 const MIXED_BLOB_STORE = 'blob_assets';
 
-export function categoryOfStore(storeName: string): StorageCategoryKey {
-    return STORE_CATEGORY[storeName] ?? 'other';
-}
+/** [EM: storage-by-app] 按 key 前缀分 App 的那张表：逐条都要看 key，跟图片池一样走全量上限。 */
+const KEYED_STORE = 'assets';
 
 // ─── 单条记录的字节测量 ─────────────────────────────────────────
 
@@ -232,6 +189,8 @@ export interface StoreUsage {
     /** true = 数字是采样放大出来的，界面上要标「约」。 */
     estimated: boolean;
     binaryBytes: Partial<Record<BinaryKind, number>>;
+    /** [EM: storage-by-app] 只有 assets 表有：按 key 前缀拆到各 App */
+    byCategory?: Partial<Record<StorageCategoryKey, { bytes: number; binaryBytes: number }>>;
 }
 
 const countStore = (db: IDBDatabase, storeName: string): Promise<number> =>
@@ -252,7 +211,7 @@ export async function measureStoreUsage(db: IDBDatabase, storeName: string): Pro
     const count = await countStore(db, storeName);
     if (count === 0) return empty;
 
-    const fullScanLimit = storeName === MIXED_BLOB_STORE ? BLOB_FULL_SCAN_LIMIT : SAMPLE_LIMIT;
+    const fullScanLimit = storeName === MIXED_BLOB_STORE || storeName === KEYED_STORE ? BLOB_FULL_SCAN_LIMIT : SAMPLE_LIMIT; // [EM: storage-by-app]
     // 步长用 ceil 而不是 floor：floor 会让 step * limit < count，采满上限时游标才走到
     // 表的中段，尾巴整段没被采到 —— 而聊天记录恰恰是越靠后的越大，一漏就低估三成。
     const step = count <= fullScanLimit ? 1 : Math.max(1, Math.ceil(count / fullScanLimit));
@@ -261,6 +220,7 @@ export async function measureStoreUsage(db: IDBDatabase, storeName: string): Pro
         const binaryBytes: Partial<Record<BinaryKind, number>> = {};
         let sampledBytes = 0;
         let sampled = 0;
+        const byCategory: NonNullable<StoreUsage['byCategory']> = {}; // [EM: storage-by-app]
 
         const req = db.transaction(storeName, 'readonly').objectStore(storeName).openCursor();
         const finish = () => {
@@ -277,6 +237,13 @@ export async function measureStoreUsage(db: IDBDatabase, storeName: string): Pro
                 count,
                 estimated: step !== 1,
                 binaryBytes: scaledBinary,
+                // [EM-START: storage-by-app]
+                ...(storeName === KEYED_STORE ? {
+                    byCategory: Object.fromEntries(Object.entries(byCategory).map(([key, v]) => [
+                        key, { bytes: scaled(v!.bytes), binaryBytes: scaled(v!.binaryBytes) },
+                    ])),
+                } : {}),
+                // [EM-END: storage-by-app]
             });
         };
 
@@ -285,6 +252,14 @@ export async function measureStoreUsage(db: IDBDatabase, storeName: string): Pro
             if (!cursor) { finish(); return; }
             const m = measureValue(cursor.value);
             sampledBytes += m.bytes;
+            // [EM-START: storage-by-app]
+            if (storeName === KEYED_STORE) {
+                const key = categoryOfAssetKey(cursor.primaryKey);
+                const row = (byCategory[key] ??= { bytes: 0, binaryBytes: 0 });
+                row.bytes += m.bytes;
+                row.binaryBytes += Object.values(m.binaryBytes).reduce((a: number, v) => a + (v ?? 0), 0);
+            }
+            // [EM-END: storage-by-app]
             for (const [kind, bytes] of Object.entries(m.binaryBytes)) {
                 binaryBytes[kind as BinaryKind] = (binaryBytes[kind as BinaryKind] ?? 0) + (bytes ?? 0);
             }
@@ -365,9 +340,16 @@ export interface DatabaseUsageInput {
  * 「角色与模型」，那张表自己的文本开销（id 之类）跟着图片走。
  */
 export function summarizeUsage(inputs: DatabaseUsageInput[]): StorageBreakdown {
-    const bytes: Record<StorageCategoryKey, number> = { media: 0, chat: 0, characters: 0, memory: 0, activeMsg: 0, other: 0 };
-    const binary: Record<StorageCategoryKey, number> = { media: 0, chat: 0, characters: 0, memory: 0, activeMsg: 0, other: 0 };
-    const estimated: Record<StorageCategoryKey, boolean> = { media: false, chat: false, characters: false, memory: false, activeMsg: false, other: false };
+    // [EM-START: storage-by-app]
+    const bytes = {} as Record<StorageCategoryKey, number>;
+    const binary = {} as Record<StorageCategoryKey, number>;
+    const estimated = {} as Record<StorageCategoryKey, boolean>;
+    const add = (key: StorageCategoryKey, b: number, bin: number, est: boolean) => {
+        bytes[key] = (bytes[key] ?? 0) + b;
+        binary[key] = (binary[key] ?? 0) + Math.min(b, bin);
+        estimated[key] = !!estimated[key] || est;
+    };
+    // [EM-END: storage-by-app]
     const failedStores: string[] = [];
     const sumBinary = (b: Partial<Record<BinaryKind, number>>) =>
         Object.values(b).reduce((a: number, v) => a + (v ?? 0), 0);
@@ -380,30 +362,27 @@ export function summarizeUsage(inputs: DatabaseUsageInput[]): StorageBreakdown {
                 const bin = store.binaryBytes;
                 const modelBytes = bin.binary ?? 0;
                 const mediaBytes = store.bytes - modelBytes;
-                if (modelBytes > 0) {
-                    bytes.characters += modelBytes;
-                    binary.characters += modelBytes;
-                    estimated.characters ||= store.estimated;
-                }
-                if (mediaBytes > 0) {
-                    bytes.media += mediaBytes;
-                    // mediaBytes 里除了图片/语音的二进制，还含这张表自己的文本开销（id 之类）
-                    binary.media += Math.min(mediaBytes, sumBinary(bin) - modelBytes);
-                    estimated.media ||= store.estimated;
+                if (modelBytes > 0) add('models', modelBytes, modelBytes, store.estimated);
+                // mediaBytes 里除了图片/语音的二进制，还含这张表自己的文本开销（id 之类）
+                if (mediaBytes > 0) add('media', mediaBytes, sumBinary(bin) - modelBytes, store.estimated);
+                continue;
+            }
+            // [EM-START: storage-by-app]
+            if (!forceCategory && store.byCategory) {
+                for (const [key, v] of Object.entries(store.byCategory)) {
+                    add(key as StorageCategoryKey, v!.bytes, v!.binaryBytes, store.estimated);
                 }
                 continue;
             }
-            const key = forceCategory ?? categoryOfStore(store.store);
-            bytes[key] += store.bytes;
-            binary[key] += Math.min(store.bytes, sumBinary(store.binaryBytes));
-            estimated[key] ||= store.estimated;
+            // [EM-END: storage-by-app]
+            add(forceCategory ?? categoryOfStore(store.store), store.bytes, sumBinary(store.binaryBytes), store.estimated);
         }
     }
 
-    const categories = STORAGE_CATEGORY_ORDER
+    const categories = (Object.keys(STORAGE_CATEGORY_LABELS) as StorageCategoryKey[])
         .map(key => ({
             key, label: STORAGE_CATEGORY_LABELS[key],
-            bytes: bytes[key], binaryBytes: binary[key], estimated: estimated[key],
+            bytes: bytes[key] ?? 0, binaryBytes: binary[key] ?? 0, estimated: !!estimated[key],
         }))
         .filter(c => c.bytes > 0)
         .sort((a, b) => {
@@ -469,11 +448,6 @@ export function formatBytes(bytes: number | null | undefined): string {
 }
 
 // ─── 编排：把本站所有 IndexedDB 库跑一遍 ────────────────────────
-
-/** 整库归类的库名。没列的库按表名逐表判，最终多半落到「其他 App 数据」。 */
-const DATABASE_CATEGORY: Record<string, StorageCategoryKey> = {
-    ActiveMsg: 'activeMsg',
-};
 
 /** 浏览器不给枚举库列表时的兜底名单（主库单独走 openDB，不在这里）。 */
 const FALLBACK_DATABASE_NAMES = ['ActiveMsg'];
@@ -561,7 +535,7 @@ export async function computeStorageBreakdown(
     for (const name of await listDatabaseNames()) {
         if (name === MAIN_DATABASE_NAME) continue; // 主库已经从 openDB() 拿到了，别重复开
         const db = await openExistingDatabase(name);
-        if (db) opened.push({ db, category: DATABASE_CATEGORY[name], shouldClose: true });
+        if (db) opened.push({ db, category: DATABASE_CATEGORY[name] ?? 'other', shouldClose: true });
     }
 
     const total = opened.reduce((n, e) => n + e.db.objectStoreNames.length, 0);

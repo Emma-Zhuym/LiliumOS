@@ -25,6 +25,7 @@
  * Phase 2 会让 worker 端把识别出的副作用 (RECALL/SEARCH/...) 结构化传 directives, 这里只重放。
  */
 
+import { createMessageWindow } from './emMessageWindow'; // [EM: reply-window]
 import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, RealtimeConfig, APIConfig, GroupProfile } from '../types';
 import { DB } from './db';
 import { ChatParser, type FrozenMusicSong } from './chatParser';
@@ -510,6 +511,7 @@ export async function applyAssistantPostProcessing(
         if (stopSignal?.aborted) return Promise.reject(new DOMException('回复已停止', 'AbortError')); // [EM: reply-stop] 停了之后的一条都不落
         return DB.saveMessage(messageTimestamp != null ? { ...msg, timestamp: messageTimestamp } : msg);
     };
+    const readWindow = createMessageWindow(limit => DB.getRecentMessagesByCharId(char.id, limit)); // [EM: reply-window] 逐条落库时只补尾巴
     const {
         setMessages,
         addToast,
@@ -706,7 +708,7 @@ export async function applyAssistantPostProcessing(
                 console.warn('[emoji] 表情库里没有这个名字，落降级文本气泡', { name, charId: char.id });
                 await persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: `[表情：${name}]`, metadata: takeMeta(mcdInheritMeta) } as any);
             }
-            setMessages(await DB.getRecentMessagesByCharId(char.id, 200));
+            setMessages(await readWindow());
         };
 
         // 把 [[QUOTE: ...]] / [回复 "..."] 的引用文本解析成"被回复的那条用户消息"。
@@ -771,7 +773,7 @@ export async function applyAssistantPostProcessing(
                         const replyData = globalMsgIndex === 0 ? aiReplyTarget : undefined;
                         await typingPause(Math.min(Math.max(chunk.length * 50, 500), 2000));
                         await persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: chunk, replyTo: replyData, metadata: takeMeta(mcdInheritMeta) } as any);
-                        setMessages(await DB.getRecentMessagesByCharId(char.id, 200));
+                        setMessages(await readWindow());
                         globalMsgIndex++;
                     }
                 }
@@ -797,7 +799,7 @@ export async function applyAssistantPostProcessing(
                     const replyData = globalMsgIndex === 0 ? aiReplyTarget : undefined;
                     await typingPause(Math.min(Math.max(biContent.length * 30, 400), 2000));
                     await persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: biContent, replyTo: replyData, metadata: takeMeta(mcdInheritMeta) } as any);
-                    setMessages(await DB.getRecentMessagesByCharId(char.id, 200));
+                    setMessages(await readWindow());
                     globalMsgIndex++;
                 }
                 for (const name of inlineEmojis) await sendEmojiBubble(name);
@@ -835,7 +837,7 @@ export async function applyAssistantPostProcessing(
                             imageGenerationStatus: 'pending',
                         },
                     } as any);
-                    setMessages(await DB.getRecentMessagesByCharId(char.id, 200));
+                    setMessages(await readWindow());
                     try {
                         const generated = await generatePersistedChatImage({
                             messageId: imageMessageId,
@@ -850,7 +852,7 @@ export async function applyAssistantPostProcessing(
                         console.warn('[Chat] 生图失败', error);
                         addToast(`生图失败：${reason}`, 'error');
                     }
-                    setMessages(await DB.getRecentMessagesByCharId(char.id, 200));
+                    setMessages(await readWindow());
                 } else {
                     const rawBlocks = part.content.split(/^\s*---\s*$/m).filter(b => b.trim());
                     const allChunks: string[] = [];
@@ -878,7 +880,7 @@ export async function applyAssistantPostProcessing(
                             const cleanChunk = ChatParser.sanitize(chunk);
                             if (cleanChunk) {
                                 await persistMessage({ charId: char.id, role: 'assistant', type: 'text', content: cleanChunk, replyTo: replyData, metadata: takeMeta(mcdInheritMeta) } as any);
-                                setMessages(await DB.getRecentMessagesByCharId(char.id, 200));
+                                setMessages(await readWindow());
                                 globalMsgIndex++;
                                 chunkSaved = true;
                             }
@@ -1468,7 +1470,7 @@ export async function applyAssistantPostProcessing(
                 // 跟正文气泡带同一个标记 (mcdInheritMeta): 主动消息重试时靠它认出"这张卡上一趟已经发过了"
                 metadata: { xhsNote: note, ...(mcdInheritMeta || {}) }
             });
-            setMessages(await DB.getRecentMessagesByCharId(char.id, 200));
+            setMessages(await readWindow());
         } else {
             // 笔记缓冲为空 / 越界 → 卡片发不出来. instant 路径靠 saveXhsSessionNotes 持久化恢复,
             // 走到这里说明恢复也没命中 (TTL 过期 / 跨 session), 留日志便于排查, 不再静默吞掉.
@@ -1518,7 +1520,7 @@ export async function applyAssistantPostProcessing(
         if (parsedKey) sharedXhsCardKeys.add(parsedKey);
     }
     if (mimickedXhsShares.shares.length > 0) {
-        setMessages(await DB.getRecentMessagesByCharId(char.id, 200));
+        setMessages(await readWindow());
     }
     // [[XHS_POST: 标题 | 内容 | #标签1 #标签2]]
     const xhsPostMatch = aiContent.match(/\[\[XHS_POST:\s*(.+?)\]\]/s);
@@ -2034,7 +2036,7 @@ export async function applyAssistantPostProcessing(
                         ...(mcdInheritMeta || {}),
                     }),
                 } as any);
-                setMessages(await DB.getRecentMessagesByCharId(char.id, 200));
+                setMessages(await readWindow());
                 await new Promise(r => setTimeout(r, 300));
             } catch (e) {
                 console.error('[HTML] 落库 html_card 失败', e);

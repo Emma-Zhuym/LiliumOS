@@ -128,7 +128,7 @@ describe('measureStoreUsage', () => {
 });
 
 describe('summarizeUsage', () => {
-    it('blob_assets 按 MIME 拆开：图片算媒体、模型算角色', () => {
+    it('blob_assets 按 MIME 拆开：图片算媒体、模型单列', () => {
         const bd = summarizeUsage([{
             usage: usageOf([{
                 store: 'blob_assets',
@@ -138,7 +138,7 @@ describe('summarizeUsage', () => {
                 binaryBytes: { image: 600, binary: 300 },
             }]),
         }]);
-        expect(bd.categories.find(c => c.key === 'characters')?.bytes).toBe(300);
+        expect(bd.categories.find(c => c.key === 'models')?.bytes).toBe(300);
         expect(bd.categories.find(c => c.key === 'media')?.bytes).toBe(700);
         expect(bd.totalBytes).toBe(1000);
     });
@@ -171,7 +171,7 @@ describe('summarizeUsage', () => {
         const bd = summarizeUsage([{
             usage: usageOf([
                 { store: 'messages', bytes: 100, count: 1, estimated: false, binaryBytes: {} },
-                { store: 'groups', bytes: 900, count: 9999, estimated: true, binaryBytes: {} },
+                { store: 'scheduled_messages', bytes: 900, count: 9999, estimated: true, binaryBytes: {} },
             ]),
         }]);
         expect(bd.categories.find(c => c.key === 'chat')?.estimated).toBe(true);
@@ -201,9 +201,30 @@ describe('categoryOfStore', () => {
     it('认识的表归位，不认识的进「其他」', () => {
         expect(categoryOfStore('messages')).toBe('chat');
         expect(categoryOfStore('memory_vectors')).toBe('memory');
-        expect(categoryOfStore('gallery')).toBe('media');
+        expect(categoryOfStore('gallery')).toBe('gallery');
         expect(categoryOfStore('characters')).toBe('characters');
-        expect(categoryOfStore('bank_transactions')).toBe('other');
+        expect(categoryOfStore('bank_transactions')).toBe('finance');
+        expect(categoryOfStore('brand_new')).toBe('other');
+    });
+});
+
+describe('一个 App 一行', () => {
+    it('主库每张表都登记了', async () => {
+        const { openDB } = await import('./db');
+        const db = await openDB();
+        expect(Array.from(db.objectStoreNames).filter(name => categoryOfStore(name) === 'other')).toEqual([]);
+    });
+
+    it('assets 表按 key 前缀拆开', async () => {
+        const { openDB } = await import('./db');
+        const db = await openDB();
+        await putAll(db, 'assets', [
+            { id: 'tts_abc', data: 'x'.repeat(500) }, { id: 'voice_msg_1', data: 'x' }, { id: 'icon_chat', data: 'x' },
+        ]);
+        const usage = await measureStoreUsage(db, 'assets');
+        const bd = summarizeUsage([{ usage: { stores: [usage], failed: [] } }]);
+        expect(bd.categories.map(c => c.key).sort()).toEqual(['appearance', 'chat', 'ttsCache']);
+        expect(bd.totalBytes).toBe(usage.bytes);
     });
 });
 
