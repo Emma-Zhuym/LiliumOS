@@ -363,6 +363,7 @@ interface OSContextType {
   worldbooks: Worldbook[];
   addWorldbook: (wb: Worldbook) => void;
   updateWorldbook: (id: string, updates: Partial<Worldbook>) => Promise<void>;
+  updateWorldbooks: (ids: string[], updates: Partial<Worldbook>) => Promise<void>; // [EM: worldbook-scenes] 整组改
   deleteWorldbook: (id: string) => void;
 
   // Novels (NEW)
@@ -3570,6 +3571,27 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
   };
 
+  // [EM-START: worldbook-scenes] 整组一起改：一次写完、角色缓存也一次同步（逐条调 updateWorldbook 拿的是同一份旧角色，会互相盖掉）
+  const updateWorldbooks = async (ids: string[], updates: Partial<Worldbook>) => {
+      const wanted = new Set(ids);
+      const now = Date.now();
+      const updated = new Map(worldbooks.filter(wb => wanted.has(wb.id)).map(wb => [wb.id, { ...wb, ...updates, updatedAt: now }]));
+      if (updated.size === 0) return;
+      setWorldbooks(prev => prev.map(wb => updated.get(wb.id) ?? wb));
+      for (const wb of updated.values()) await DB.saveWorldbook(wb);
+      const apply = (char: CharacterProfile): CharacterProfile => char.mountedWorldbooks?.some(m => updated.has(m.id))
+          ? { ...char, mountedWorldbooks: char.mountedWorldbooks.map(m => { const wb = updated.get(m.id); return wb ? toMountedWorldbook(wb) : m; }) }
+          : char;
+      setCharacters(prev => prev.map(apply));
+      for (const char of characters) {
+          const next = apply(char);
+          if (next === char) continue;
+          await DB.saveCharacter(next);
+          markAmsgStateDirty({ char: next, userProfile, groups, realtimeConfig });
+      }
+  };
+  // [EM-END: worldbook-scenes]
+
   const deleteWorldbook = async (id: string) => {
       setWorldbooks(prev => prev.filter(wb => wb.id !== id));
       await DB.deleteWorldbook(id);
@@ -5693,6 +5715,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     worldbooks,
     addWorldbook,
     updateWorldbook,
+    updateWorldbooks, // [EM: worldbook-scenes]
     deleteWorldbook,
     novels,
     addNovel,

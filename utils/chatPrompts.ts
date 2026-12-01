@@ -342,7 +342,7 @@ export const ChatPrompts = {
             true,
             undefined,
             undefined,
-            { worldbookMessages: currentMsgs },
+            { worldbookMessages: currentMsgs, worldbookScene: 'chat' }, // [EM: worldbook-scenes]
             { deferVolatile: true },
         );
         timings.buildCoreContext = Math.round(performance.now() - coreT0);

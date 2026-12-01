@@ -306,7 +306,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const recentTrackSwitch = deriveRecentTrackSwitchForChar(recentTrackChange, char.id, !!isListeningTogether);
 
     // [EM: core-context-chars] 核心人设字符数（给 Token 面板用）
-    const coreContextChars = ContextBuilder.buildCoreContext(char, userProfile).length;
+    const coreContextChars = ContextBuilder.buildCoreContext(char, userProfile, true, undefined, undefined, { worldbookScene: 'chat' }).length; // [EM: worldbook-scenes]
 
     // ── 3. buildSystemPromptParts 核心（三段式） ──────────
     // stable → 消息数组第一条 system（前缀稳定，吃 prompt cache）；
@@ -414,7 +414,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
     const cleanedApiMessages = cleanApiMessages(input.stripImages ? flattenImageContentParts(apiMessages) : apiMessages);
     const messagesWithWorldbookDepth = injectWorldbookDepthEntries(
         cleanedApiMessages,
-        resolveWorldbookDepthEntries(char.mountedWorldbooks || [], cleanedApiMessages, char.name, userProfile.name),
+        resolveWorldbookDepthEntries(char.mountedWorldbooks || [], cleanedApiMessages, char.name, userProfile.name, 'chat'), // [EM: worldbook-scenes]
     );
 
     // ── 9d. 通用 MCP 工具模式 (用户自配的远程 MCP 服务器, 见 docs/mcp-client.md) ──

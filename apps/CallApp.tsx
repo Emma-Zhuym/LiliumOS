@@ -1670,7 +1670,7 @@ const CallApp: React.FC = () => {
         const directorApi = resolvePerformanceDirectorApi(character);
         const baseUrl = directorApi.baseUrl?.replace(/\/+$/, '');
         if (!baseUrl) return null;
-        const coreContext = ContextBuilder.buildCoreContext(character, userProfile, true);
+        const coreContext = ContextBuilder.buildCoreContext(character, userProfile, true, undefined, undefined, { worldbookScene: 'call' }); // [EM: worldbook-scenes]
         const prompt = buildAvatarPerformancePersonaPrompt({
           characterName: character.name,
           coreContext,
@@ -1813,6 +1813,7 @@ ${sentencePlan}`;
           ContextBuilder.buildCoreContext(selectedChar, userProfile, true, undefined, undefined, {
             conversational: true,
             worldbookMessages: messages,
+            worldbookScene: 'call', // [EM: worldbook-scenes]
           }),
           voiceLang || undefined,
           callMode,
@@ -1857,7 +1858,7 @@ ${sentencePlan}`;
     // 深度条目在贴完快照之后再插：快照要贴在用户本轮的话上，
     // 不能让插进来的 user 角色条目顶掉「最后一条 user 消息」的位置
     const depthEntries = selectedChar
-      ? resolveWorldbookDepthEntries(selectedChar.mountedWorldbooks || [], messages, selectedChar.name, userName)
+      ? resolveWorldbookDepthEntries(selectedChar.mountedWorldbooks || [], messages, selectedChar.name, userName, 'call') // [EM: worldbook-scenes]
       : [];
     const textOnlyMessages = injectWorldbookDepthEntries(messages, depthEntries);
     const requestMessages = userCameraSnapshot

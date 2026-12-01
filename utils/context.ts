@@ -2,6 +2,7 @@
 import { CharacterProfile, UserProfile, DailySchedule, MountedWorldbook } from '../types';
 import { normalizeUserImpression } from './impression';
 import { isScheduleFeatureOn } from './scheduleFeature';
+import type { WorldbookScene } from './worldbookScenes'; // [EM: worldbook-scenes]
 import { stripMemoryDates } from './emMemoryDates'; // [EM: meet-no-dates]
 import { buildScheduleInjection as buildScheduleInjectionText } from './scheduleInjection';
 import { TIME_FRAMING_CONVERSATIONAL } from './timeFramingNote';
@@ -129,6 +130,8 @@ export const ContextBuilder = {
             worldbookMessages?: WorldbookScanMessage[];
             /** [EM: meet-no-dates] 见面关掉时间感知：记忆里的现实日期也不带 */
             omitMemoryDates?: boolean;
+            /** [EM: worldbook-scenes] 这次生成算哪类场景，没写算「其他」 */
+            worldbookScene?: WorldbookScene;
         },
         layout?: {
             /**
@@ -147,6 +150,7 @@ export const ContextBuilder = {
             timeOptions?.worldbookMessages || [],
             char.name,
             user.name,
+            timeOptions?.worldbookScene ?? 'apps', // [EM: worldbook-scenes]
         ));
 
         let context = formatWorldbookSection(worldbookSections.beforeCharacter, '世界书 · 角色设定前');
@@ -437,6 +441,7 @@ export const ContextBuilder = {
         members: CharacterProfile[],
         user: UserProfile,
         worldbookMessages: WorldbookScanMessage[] = [],
+        worldbookScene: WorldbookScene = 'apps', // [EM: worldbook-scenes]
     ): {
         text: string;
         sharedWorldbookIds: Set<string>;
@@ -488,7 +493,7 @@ export const ContextBuilder = {
         }
 
         // 共有条目只写一次，{{char}} 换成挂了这条的几位成员（「阿澈、小白」）
-        const resolvedSharedBooks = resolveWorldbookEntries(sharedBooks, worldbookMessages, '', user.name)
+        const resolvedSharedBooks = resolveWorldbookEntries(sharedBooks, worldbookMessages, '', user.name, worldbookScene)
             .map(entry => ({
                 ...entry,
                 content: expandWorldbookMacros(entry.content, wbMounts.get(entry.book.id)?.memberNames.join('、') || '', ''),

@@ -84,7 +84,7 @@ const usableChat = (m: Message) => m.metadata?.source !== 'deep_talk' && !m.meta
 export const buildMeetExtraSystem = async (char: CharacterProfile, user: UserProfile, memory: MeetExtraMemory, synopsis: string): Promise<string> => {
     const story = storyChar(char, memory);
     if (memory === 'persona') {
-        return ContextBuilder.buildCoreContext(story, user, false, undefined, undefined, { skipTimeAwareness: true });
+        return ContextBuilder.buildCoreContext(story, user, false, undefined, undefined, { skipTimeAwareness: true, worldbookScene: 'meet' }); // [EM: worldbook-scenes]
     }
     const recent = recentMessagesForSchedule(
         await loadCharacterContextRange(char).then(s => s.messages).catch(() => [] as Message[]),
@@ -94,7 +94,7 @@ export const buildMeetExtraSystem = async (char: CharacterProfile, user: UserPro
     } catch (error) {
         console.warn('[MeetExtra] 记忆召回失败，不带召回接着写', error);
     }
-    const core = ContextBuilder.buildCoreContext(story, user, true, undefined, undefined, { skipTimeAwareness: true, worldbookMessages: recent });
+    const core = ContextBuilder.buildCoreContext(story, user, true, undefined, undefined, { skipTimeAwareness: true, worldbookMessages: recent, worldbookScene: 'meet' }); // [EM: worldbook-scenes]
     const emojis = await DB.getEmojis().catch(() => []);
     const chat = formatChatHistoryForSchedule(recent, char, user, emojis);
     return chat ? `${core}\n\n### 你们最近的聊天（现实里的，供你把握两个人现在的样子）\n${chat}` : core;

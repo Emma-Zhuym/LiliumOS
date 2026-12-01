@@ -6,6 +6,8 @@ import type {
     WorldbookSelectiveLogic,
 } from '../types';
 
+import { isInScene, type WorldbookScene } from './worldbookScenes'; // [EM: worldbook-scenes]
+
 export type WorldbookLike = Worldbook | MountedWorldbook;
 
 export interface WorldbookScanMessage {
@@ -91,6 +93,8 @@ export const toMountedWorldbook = (book: Worldbook): MountedWorldbook => ({
     caseSensitive: book.caseSensitive,
     matchWholeWords: book.matchWholeWords,
     sourceUid: book.sourceUid,
+    groupDisabled: book.groupDisabled, // [EM: worldbook-scenes]
+    scenes: book.scenes, // [EM: worldbook-scenes]
 });
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -149,8 +153,9 @@ const secondaryConditionPasses = (
 export const isWorldbookEntryActive = (
     book: WorldbookLike,
     messages: WorldbookScanMessage[] = [],
+    scene?: WorldbookScene, // [EM: worldbook-scenes]
 ): boolean => {
-    if (book.disable) return false;
+    if (book.disable || book.groupDisabled || !isInScene(book.scenes, scene)) return false; // [EM: worldbook-scenes]
 
     const primary = book.key || [];
     const isConstant = book.constant ?? primary.length === 0;
@@ -185,8 +190,9 @@ export const resolveWorldbookEntries = (
     messages: WorldbookScanMessage[] = [],
     charName = '',
     userName = '',
+    scene?: WorldbookScene, // [EM: worldbook-scenes]
 ): ResolvedWorldbookEntry[] => books
-    .filter(book => isWorldbookEntryActive(book, messages))
+    .filter(book => isWorldbookEntryActive(book, messages, scene))
     .map(book => ({
         book,
         content: expandWorldbookMacros(book.content || '', charName, userName),
@@ -205,7 +211,8 @@ export const resolveWorldbookDepthEntries = (
     messages: WorldbookScanMessage[] = [],
     charName = '',
     userName = '',
-): ResolvedWorldbookEntry[] => resolveWorldbookEntries(books, messages, charName, userName)
+    scene?: WorldbookScene, // [EM: worldbook-scenes]
+): ResolvedWorldbookEntry[] => resolveWorldbookEntries(books, messages, charName, userName, scene)
     .filter(entry => entry.position === 4);
 
 export const splitWorldbookSections = (entries: ResolvedWorldbookEntry[]): WorldbookSystemSections => ({

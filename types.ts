@@ -1250,6 +1250,8 @@ export interface WorldbookEntryConfig {
     caseSensitive?: boolean | null;
     matchWholeWords?: boolean | null;
     sourceUid?: number;
+    groupDisabled?: boolean; // [EM: worldbook-scenes] 整组关掉，跟条目自己的 disable 分开
+    scenes?: import('./utils/worldbookScenes').WorldbookScene[]; // [EM: worldbook-scenes] 没写 = 全部场景
 }
 
 export interface MountedWorldbook extends WorldbookEntryConfig {

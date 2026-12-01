@@ -592,7 +592,7 @@ const withWorldbookDepthEntries = (
     scanMessages: WorldbookScanMessage[],
 ): ApiMessage[] => injectWorldbookDepthEntries(
     conversation,
-    resolveWorldbookDepthEntries(char.mountedWorldbooks || [], scanMessages, char.name, userName),
+    resolveWorldbookDepthEntries(char.mountedWorldbooks || [], scanMessages, char.name, userName, 'meet'), // [EM: worldbook-scenes]
 );
 
 /**
@@ -730,6 +730,7 @@ export const DatePrompts = {
         // 语境框定说的是「对方还在跟你说话」，跟这里的框定正好相反（见下面的 peekInstructions）。
         const baseContext = ContextBuilder.buildCoreContext(char, userProfile, false, undefined, undefined, {
             skipTimeAwareness: !isDateTimeAwarenessOn(char),
+            worldbookScene: 'meet', // [EM: worldbook-scenes]
             omitMemoryDates: !isDateTimeAwarenessOn(char), // [EM: meet-no-dates]
             worldbookMessages: apiMessages,
         });
@@ -807,6 +808,7 @@ ${extraBlock ? `\n${extraBlock}` : ''}${isObserveOn(char) ? `\n${buildObserveBlo
         const intimate = meetIntimateState(char, allMsgs); // [EM: meet-longform] reroll 的 allMsgs 已裁到触发那条为止，段号不会算上被换掉的那段
         const systemPrompt = ContextBuilder.buildCoreContext(char, userProfile, true, undefined, undefined, {
             skipTimeAwareness: !isDateTimeAwarenessOn(char),
+            worldbookScene: 'meet', // [EM: worldbook-scenes]
             omitMemoryDates: !isDateTimeAwarenessOn(char), // [EM: meet-no-dates]
             conversational: true,
             worldbookMessages: worldbookScan,

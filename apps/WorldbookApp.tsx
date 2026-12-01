@@ -13,9 +13,11 @@ import {
 } from '../utils/worldbook';
 import { confirmExportSafety } from '../utils/exportGuard';
 import { shareOrDownloadFile } from '../utils/shareExport';
+import WorldbookScenePicker, { WorldbookSwitch } from '../components/worldbook/WorldbookScenePicker'; // [EM: worldbook-scenes]
+import { groupDisabledFor, normalizeScenes, scenesLabel, type WorldbookScene } from '../utils/worldbookScenes'; // [EM: worldbook-scenes]
 
 const WorldbookApp: React.FC = () => {
-    const { closeApp, worldbooks, addWorldbook, updateWorldbook, deleteWorldbook, addToast } = useOS();
+    const { closeApp, worldbooks, addWorldbook, updateWorldbook, updateWorldbooks, deleteWorldbook, addToast } = useOS();
     
     // View State
     const [isEditing, setIsEditing] = useState(false);
@@ -51,6 +53,8 @@ const WorldbookApp: React.FC = () => {
     const [tempProbability, setTempProbability] = useState(100);
     const [tempCaseSensitive, setTempCaseSensitive] = useState(false);
     const [tempWholeWords, setTempWholeWords] = useState(false);
+    const [tempScenes, setTempScenes] = useState<WorldbookScene[] | undefined>(undefined); // [EM: worldbook-scenes]
+    const [sceneGroup, setSceneGroup] = useState<{ category: string; value: WorldbookScene[] | undefined } | null>(null); // [EM: worldbook-scenes]
 
     // Grouping Logic
     const groupedBooks = useMemo(() => {
@@ -100,6 +104,7 @@ const WorldbookApp: React.FC = () => {
         setTempProbability(100);
         setTempCaseSensitive(false);
         setTempWholeWords(false);
+        setTempScenes(undefined); // [EM: worldbook-scenes]
         setShowCategoryPicker(false);
         setIsEditing(true);
     };
@@ -123,6 +128,7 @@ const WorldbookApp: React.FC = () => {
         setTempProbability(book.probability ?? 100);
         setTempCaseSensitive(book.caseSensitive === true);
         setTempWholeWords(book.matchWholeWords === true);
+        setTempScenes(book.scenes); // [EM: worldbook-scenes]
         setShowCategoryPicker(false);
         setIsEditing(true);
     };
@@ -156,6 +162,8 @@ const WorldbookApp: React.FC = () => {
             probability: Math.max(0, Math.min(100, tempProbability || 0)),
             caseSensitive: tempCaseSensitive,
             matchWholeWords: tempWholeWords,
+            scenes: normalizeScenes(tempScenes), // [EM: worldbook-scenes]
+            groupDisabled: groupDisabledFor(category, worldbooks.filter(wb => wb.id !== editingBook?.id)) ?? (editingBook?.category === category ? editingBook.groupDisabled : undefined), // [EM: worldbook-scenes]
         };
 
         if (editingBook) {
@@ -189,7 +197,7 @@ const WorldbookApp: React.FC = () => {
             const text = await file.text();
             const category = file.name.replace(/\.json$/i, '').trim() || '导入世界书';
             const imported = parseStandardWorldbook(text, category);
-            for (const book of imported) await addWorldbook(book);
+            for (const book of imported) await addWorldbook({ ...book, groupDisabled: groupDisabledFor(category, worldbooks) }); // [EM: worldbook-scenes]
             addToast(`已导入 ${imported.length} 条世界书条目`, 'success');
             setExpandedCategory(category);
         } catch (error: any) {
@@ -370,6 +378,13 @@ const WorldbookApp: React.FC = () => {
                                     <span className={`block w-5 h-5 rounded-full bg-white shadow-sm ring-1 ring-black/5 transition-transform duration-200 ${tempEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
                                 </button>
                             </div>
+
+                            {/* [EM-START: worldbook-scenes] */}
+                            <div className="border-t border-slate-100 pt-4">
+                                <label className="text-xs font-bold text-slate-700 mb-2 block">在哪里用 · {scenesLabel(tempScenes)}</label>
+                                <WorldbookScenePicker value={tempScenes} onChange={setTempScenes} />
+                            </div>
+                            {/* [EM-END: worldbook-scenes] */}
 
                             <div className="border-t border-slate-100 pt-4">
                                 <label className="text-[11px] font-bold text-slate-400 uppercase mb-2 block tracking-[0.12em]">触发方式</label>
@@ -661,10 +676,22 @@ const WorldbookApp: React.FC = () => {
                             >
                                 <DownloadSimple size={16} weight="bold" />
                             </button>
+                            {/* [EM: worldbook-scenes] 整组开关 */}
+                            <WorldbookSwitch on={!books.every(b => b.groupDisabled)} label={`启用整组 ${category}`}
+                                onToggle={() => void updateWorldbooks(books.map(b => b.id), { groupDisabled: books.every(b => b.groupDisabled) ? undefined : true })} />
                         </div>
 
                         {/* Group Items */}
                         <div className={`space-y-3 pl-2 transition-all duration-300 ${expandedCategory === category ? 'opacity-100 mt-2' : 'max-h-0 opacity-0 overflow-hidden'}`}>
+                            {/* [EM-START: worldbook-scenes] 整组的场景 */}
+                            <button type="button" onClick={() => {
+                                const first = JSON.stringify(books[0]?.scenes ?? null);
+                                setSceneGroup({ category, value: books.every(b => JSON.stringify(b.scenes ?? null) === first) ? books[0]?.scenes : undefined });
+                            }} className="w-full min-h-[44px] px-4 flex items-center justify-between rounded-2xl bg-white/60 border border-white/60 text-xs text-slate-500 active:opacity-60">
+                                <span>整组在哪里用</span>
+                                <span className="text-indigo-500 truncate ml-3">{books.every(b => JSON.stringify(b.scenes ?? null) === JSON.stringify(books[0]?.scenes ?? null)) ? scenesLabel(books[0]?.scenes) : '各条不一样'}</span>
+                            </button>
+                            {/* [EM-END: worldbook-scenes] */}
                             {pagedBooks.map(book => (
                                 <div key={book.id} className="bg-white/60 backdrop-blur-md rounded-2xl border border-white/60 shadow-sm hover:shadow-md transition-all group relative overflow-hidden">
                                     {/* Item Header */}
@@ -686,15 +713,17 @@ const WorldbookApp: React.FC = () => {
                                                 Updated: {new Date(book.updatedAt).toLocaleDateString()}
                                             </div>
                                             <div className="flex flex-wrap gap-1.5 mt-2 pl-3.5">
-                                                <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold ${book.disable ? 'bg-slate-200 text-slate-500' : 'bg-indigo-50 text-indigo-500'}`}>
-                                                    {book.disable ? '已停用' : (book.constant ?? !(book.key && book.key.length > 0)) ? '常驻' : '关键词'}
+                                                <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold ${book.disable || book.groupDisabled ? 'bg-slate-200 text-slate-500' : 'bg-indigo-50 text-indigo-500'}`}>
+                                                    {book.disable || book.groupDisabled ? '已停用' : (book.constant ?? !(book.key && book.key.length > 0)) ? '常驻' : '关键词'}
                                                 </span>
                                                 <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/70 text-slate-400">
                                                     {WORLDBOOK_POSITION_LABELS[book.position ?? 1]}
                                                 </span>
+                                                {book.scenes && <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/70 text-slate-400">只在{scenesLabel(book.scenes)}</span>}{/* [EM: worldbook-scenes] */}
                                             </div>
                                         </div>
                                         
+                                        {!isSelecting && <WorldbookSwitch on={!book.disable} label={`启用 ${book.title}`} onToggle={() => void updateWorldbook(book.id, { disable: !book.disable })} />}{/* [EM: worldbook-scenes] */}
                                         {!isSelecting && <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                                             <button 
                                                 onClick={(e) => { e.stopPropagation(); handleEdit(book); }} 
@@ -752,6 +781,25 @@ const WorldbookApp: React.FC = () => {
             </div>
 
             {/* Import Notice Modal */}
+            {/* [EM-START: worldbook-scenes] */}
+            <Modal
+                isOpen={!!sceneGroup}
+                title="整组在哪里用"
+                onClose={() => setSceneGroup(null)}
+                footer={
+                    <button onClick={async () => {
+                        if (!sceneGroup) return;
+                        const ids = worldbooks.filter(b => (b.category || '未分类设定 (General)') === sceneGroup.category).map(b => b.id);
+                        await updateWorldbooks(ids, { scenes: normalizeScenes(sceneGroup.value) });
+                        addToast(`「${sceneGroup.category}」${ids.length} 条已改成：${scenesLabel(normalizeScenes(sceneGroup.value))}`, 'success');
+                        setSceneGroup(null);
+                    }} className="w-full py-3 bg-indigo-500 text-white font-bold rounded-2xl active:scale-95 transition-transform">用在这一组的每一条</button>
+                }
+            >
+                {sceneGroup && <WorldbookScenePicker value={sceneGroup.value} onChange={value => setSceneGroup({ ...sceneGroup, value })} />}
+            </Modal>
+            {/* [EM-END: worldbook-scenes] */}
+
             <Modal
                 isOpen={showImportConfirm}
                 title="导入世界书"

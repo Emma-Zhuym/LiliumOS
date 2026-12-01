@@ -11,6 +11,7 @@ import { CaretRight, X } from '@phosphor-icons/react';
 import type { MountedWorldbook } from '../../types';
 import { F, R, STATUS } from '../../utils/clayTokens';
 import { WORLDBOOK_POSITION_LABELS } from '../../utils/worldbook';
+import { scenesLabel } from '../../utils/worldbookScenes';
 import { groupMountedWorldbooks } from '../../utils/mountedWorldbookGroups';
 
 const MountedWorldbookList: React.FC<{
@@ -39,7 +40,7 @@ const MountedWorldbookList: React.FC<{
         <div className="flex flex-col" style={{ gap: 8 }}>
             {groups.map(([category, rows]) => {
                 const isOpen = open === category;
-                const off = rows.filter(r => r.disable).length;
+                const off = rows.filter(r => r.disable || r.groupDisabled).length;
                 return (
                     <div key={category} style={{ background: F.surface, border: `1px solid ${F.borderSoft}`, borderRadius: R.bigCard, overflow: 'hidden' }}>
                         <div className="flex items-center" style={{ minHeight: 52, paddingRight: 6 }}>
@@ -48,7 +49,7 @@ const MountedWorldbookList: React.FC<{
                                 <CaretRight size={14} weight="bold" color={F.textTertiary} className="shrink-0" style={{ transform: isOpen ? 'rotate(90deg)' : undefined, transition: 'transform 160ms' }} />
                                 <span className="flex-1 min-w-0">
                                     <span className="block truncate" style={{ fontSize: 14, fontWeight: 600, color: F.textPrimary }}>{category}</span>
-                                    <span className="block" style={{ fontSize: 12, color: F.textTertiary }}>{rows.length} 条{off ? ` · 关着 ${off} 条` : ''}</span>
+                                    <span className="block" style={{ fontSize: 12, color: F.textTertiary }}>{rows.length} 条{rows.every(r => r.groupDisabled) ? ' · 整组关着' : off ? ` · 关着 ${off} 条` : ''}</span>
                                 </span>
                             </button>
                             <button type="button"
@@ -60,11 +61,11 @@ const MountedWorldbookList: React.FC<{
                         {isOpen && rows.map(r => (
                             <div key={r.id} className="flex items-center" style={{ gap: 8, padding: '6px 0 6px 34px', borderTop: `1px solid ${F.divider}` }}>
                                 <span className="flex-1 min-w-0">
-                                    <span className="block truncate" style={{ fontSize: 14, color: r.disable ? F.textTertiary : F.textPrimary }}>{r.title}</span>
+                                    <span className="block truncate" style={{ fontSize: 14, color: r.disable || r.groupDisabled ? F.textTertiary : F.textPrimary }}>{r.title}</span>
                                     <span className="block truncate" style={{ fontSize: 12, color: F.textTertiary }}>
                                         {WORLDBOOK_POSITION_LABELS[(r.position ?? 1) as keyof typeof WORLDBOOK_POSITION_LABELS] || '角色设定后'}
                                         {r.constant === false && r.key?.length ? ' · 关键词触发' : ''}
-                                        {r.disable ? ' · 关着' : ''}
+                                        {r.disable || r.groupDisabled ? ' · 关着' : ''}{r.scenes ? ` · 只在${scenesLabel(r.scenes)}` : ''}
                                     </span>
                                 </span>
                                 <button type="button" aria-label={`卸下 ${r.title}`} onClick={() => onUnmount(r.id)}

@@ -164,6 +164,7 @@ export const buildTietiePersona = (
         scanText.map(content => ({ role: 'user', content })),
         char.name,
         user.name,
+        'tietie', // [EM: worldbook-scenes]
     ));
     const core = (char.systemPrompt || '').trim();
     const bio = (user.bio || '').trim();
