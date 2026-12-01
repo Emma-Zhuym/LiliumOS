@@ -1,6 +1,6 @@
 # LiliumOS Agent Instructions
 
-LiliumOS 是 Emma 基于 SullyOS 维护的个人 fork。开始仓库工作前先阅读 `.claude/CLAUDE.md`；其中的 EM 功能清单、哨兵约定、架构原则和吸收上游的规则同样适用于 Codex。判断当前功能进度时以 `docs/roadmap.md`（接下来做什么、待验收）和 `docs/changelog.md`（做完了什么）为准，不从旧规格标题推断状态。
+LiliumOS 是 Emma 基于 SullyOS 维护的个人 fork。开始仓库工作前先阅读 `.claude/CLAUDE.md`；其中的 EM 功能索引（细节在 `docs/em-features/`，动到哪个功能就先读哪份）、哨兵约定、架构原则和吸收上游的规则同样适用于 Codex。判断当前功能进度时以 `docs/roadmap.md`（接下来做什么、待验收）和 `docs/changelog.md`（做完了什么）为准，不从旧规格标题推断状态。
 
 ## 改动日志
 

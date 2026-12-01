@@ -1,7 +1,7 @@
 // [EM-START: settings-subpages-f]
 /**
  * 设置 → 小红书（角色能用的工具）。两种接法二选一：
- * - 本地：mini 上常驻的 xiaohongshu-mcp（第 28 节），填 Funnel 地址 + 访问令牌，在这里拿二维码扫码登录
+ * - 本地：mini 上常驻的 xiaohongshu-mcp（docs/em-features/mini-services.md），填 Funnel 地址 + 访问令牌，在这里拿二维码扫码登录
  * - Lite：主代理 worker 的 /api 桥，粘一次 cookie
  * 只看不发（阿萌 2026-09-26 定）：发帖 / 评论在网关那边停用了，这里不再教。
  */

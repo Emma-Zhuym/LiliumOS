@@ -34,7 +34,7 @@ interface MeetExtra {
 ```
 
 - 随完整备份和纯文字备份走：`emMeetExtras`（`OSContext.tsx` 导出 / 恢复各一行）。
-- **先落库再调 API**（贴贴踩过的坑，见 `.claude/CLAUDE.md` 第 43 节）：点「开写」先存一条 `status: 'writing'`，流式写进来时节流着存 `body`；页面中途被杀，回来显示「没写完」，可以接着写或重写。
+- **先落库再调 API**（贴贴踩过的坑，见 `docs/em-features/deep-talk-tietie.md` 贴贴一节）：点「开写」先存一条 `status: 'writing'`，流式写进来时节流着存 `body`；页面中途被杀，回来显示「没写完」，可以接着写或重写。
 
 ## 提示词（`utils/meetExtraPrompt.ts`，纯逻辑 + 单测）
 

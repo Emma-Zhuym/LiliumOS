@@ -269,7 +269,7 @@ interface DeepTalkNight {
   `apps/Chat.tsx`（入口 handler、action case、纸面切换）、`components/chat/ChatInputArea.tsx`（一格按钮）、`components/chat/MessageItem.tsx`（卡片分流）、
   `utils/chatPrompts.ts`（模式切换、一行提示词调用、历史折叠）、`utils/applyAssistantPostProcessing.ts`（不拆气泡）、`utils/chatParser.ts`（标记）、
   `types.ts`（metadata 字段、备份字段）、`context/OSContext.tsx`（备份三处）。
-- `scripts/check-em-patches.sh` 加「深谈」一节锚点；完工后在 `.claude/CLAUDE.md` EM 功能清单加一节，`docs/changelog.md` 记一条。
+- `scripts/check-em-patches.sh` 加「深谈」一节锚点；完工后写进 `docs/em-features/`，`docs/changelog.md` 记一条。
 - UI 照 `design-system/DESIGN_SYSTEM.md` + `APP_CONVENTIONS.md`：取值只从 `clayTokens`；全平无阴影；不用渐变（横格纸用 svg 平铺，不用 `linear-gradient`）。
   手写体（样稿用 Long Cang）现在不在 `FONT` 里，要先问阿萌再加。
 

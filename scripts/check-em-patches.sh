@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # EM 个人补丁自检 —— merge 上游后跑一次，确认所有 EM 功能的关键锚点还在。
 # 用法: bash scripts/check-em-patches.sh
-# 全绿 = EM 功能没丢；有红 = 对照 .claude/CLAUDE.md 的功能清单把丢的补回来。
+# 全绿 = EM 功能没丢；有红 = 对照 docs/em-features/ 的功能说明把丢的补回来。
 
 cd "$(dirname "$0")/.." || exit 1
 
@@ -661,7 +661,7 @@ check "mini 每天备份自己的库" server/agent-backend/index.mjs "backupDb()
 
 echo ""
 if [ $FAIL -gt 0 ]; then
-    echo "🔴 $FAIL 项缺失（$PASS 项通过）——EM 功能被冲掉了，对照 .claude/CLAUDE.md 补回来"
+    echo "🔴 $FAIL 项缺失（$PASS 项通过）——EM 功能被冲掉了，对照 docs/em-features/ 补回来"
     exit 1
 else
     echo "🟢 全部 $PASS 项通过，EM 功能完好"
