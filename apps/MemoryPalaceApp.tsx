@@ -1,4 +1,4 @@
-import { F, R, S } from '../utils/clayTokens';
+import { F, HUE, R, S } from '../utils/clayTokens';
 import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal';
 import { MemoryTimeText } from '../components/MemoryTimeText';
 import { relativeTimeEdit } from '../utils/memoryPalace/relativeTime';
@@ -39,7 +39,6 @@ import {
 import { trackEvent } from '../utils/analytics';
 import MemoryDateFields from '../components/memoryPalace/MemoryDateFields'; // [EM: memory-date-edit]
 import { EMPTY_DATE_DRAFT, hasDateInput, updateMemoryDates, withDate, type DateDraft } from '../utils/memoryPalace/memoryDateEdit'; // [EM: memory-date-edit]
-import { F, HUE, R } from '../utils/clayTokens'; // [EM: memory-date-edit]
 import { shareOrDownloadFile } from '../utils/shareExport';
 import {
     EXTERNAL_MEMORY_MAX_CHARS,
