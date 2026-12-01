@@ -12,6 +12,7 @@ import { MemoryLinkDB } from './db';
 import { safeFetchJson } from '../safeApi';
 import { safeParseJsonArray } from './jsonUtils';
 import { getEmotionVA, emotionDistance } from './emotionSpace';
+import { topEmotional, type EmotionalCandidate } from './emEmotionalLinks'; // [EM: emotional-link-cap]
 
 const TEMPORAL_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 小时
 const CO_ACTIVATION_INCREMENT = 0.05;
@@ -24,7 +25,7 @@ const EMOTIONAL_LINK_DIST = 0.35;
 const EMOTIONAL_MIN_MAGNITUDE = 0.2;
 
 /** 判断一条新-旧节点对是否应建 emotional 边，以及该给多大 strength */
-function emotionalLinkStrength(a: MemoryNode, b: MemoryNode): number {
+export function emotionalLinkStrength(a: Pick<MemoryNode, 'valence' | 'arousal' | 'mood'>, b: Pick<MemoryNode, 'valence' | 'arousal' | 'mood'>): number { // [EM: emotional-link-cap]
     const va = getEmotionVA(a);
     const vb = getEmotionVA(b);
     const magA = Math.hypot(va.v, va.a);
@@ -143,6 +144,7 @@ export async function buildLinks(
     const linkSet = new Set<string>();
 
     for (const newNode of newNodes) {
+        const emotional: (EmotionalCandidate & { other: MemoryNode })[] = []; // [EM: emotional-link-cap] 先攒着，每条新记忆只连最强的几条
         // ─── 自动规则关联 ─────────────────────────
 
         for (const existing of existingNodes) {
@@ -159,13 +161,7 @@ export async function buildLinks(
 
             // 2. Emotional: Russell 情感空间距离 < 0.35，strength 随距离线性缩放
             const emoStrength = emotionalLinkStrength(newNode, existing);
-            if (emoStrength > 0) {
-                const key = makeKey(newNode.id, existing.id, 'emotional');
-                if (!linkSet.has(key)) {
-                    links.push(createLink(newNode.id, existing.id, 'emotional', emoStrength));
-                    linkSet.add(key);
-                }
-            }
+            if (emoStrength > 0) emotional.push({ other: existing, strength: emoStrength, gapMs: Math.abs(newNode.createdAt - existing.createdAt), archived: Boolean(existing.archived) }); // [EM: emotional-link-cap]
         }
 
         // 同批次内的节点
@@ -188,14 +184,17 @@ export async function buildLinks(
             }
 
             const emoStrength = emotionalLinkStrength(newNode, other);
-            if (emoStrength > 0) {
-                const key = makeKey(newNode.id, other.id, 'emotional');
-                if (!linkSet.has(key)) {
-                    links.push(createLink(newNode.id, other.id, 'emotional', emoStrength));
-                    linkSet.add(key);
-                }
-            }
+            if (emoStrength > 0) emotional.push({ other, strength: emoStrength, gapMs: Math.abs(newNode.createdAt - other.createdAt), archived: Boolean(other.archived) }); // [EM: emotional-link-cap]
         }
+
+        // [EM-START: emotional-link-cap]
+        for (const { other, strength } of topEmotional(emotional)) {
+            const key = makeKey(newNode.id, other.id, 'emotional');
+            if (linkSet.has(key)) continue;
+            links.push(createLink(newNode.id, other.id, 'emotional', strength));
+            linkSet.add(key);
+        }
+        // [EM-END: emotional-link-cap]
 
     }
 

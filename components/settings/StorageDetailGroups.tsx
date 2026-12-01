@@ -5,6 +5,7 @@ import { readMemoryStats, type MemoryStats } from '../../utils/emMemoryStats';
 import { formatBytes } from '../../utils/storageStats';
 import { F, R } from '../../utils/clayTokens';
 import { Group, Row, resultSub } from './SettingsParts';
+import LinkPruneTrial from './LinkPruneTrial';
 
 const Shot: React.FC<{ blob: Blob; caption: string }> = ({ blob, caption }) => {
     const [url, setUrl] = useState('');
@@ -70,6 +71,8 @@ const StorageDetailGroups: React.FC = () => {
                 {memory?.links.map(l => <Row key={l.label} title={`连线 · ${l.label}`} value={`${l.count.toLocaleString()} 条`} />)}
                 {memory && memory.danglingLinks > 0 && <Row title="连线 · 记忆已经不在了" value={`${memory.danglingLinks.toLocaleString()} 条`} />}
             </Group>
+
+            <LinkPruneTrial />
         </>
     );
 };
