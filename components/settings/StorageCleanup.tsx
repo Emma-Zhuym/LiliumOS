@@ -3,16 +3,18 @@
  * 都是先算给她看，点第二下才删。语音缓存一条都没有时整组不出现。
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { runBlobGc } from '../../utils/blobGc';
-import { planVoiceCleanup, previewBlobCleanup, runVoiceCleanup, type BlobCleanupPreview, type VoiceCleanupPlan } from '../../utils/emStorageCleanup';
+import { cleanSeenOrphans, planVoiceCleanup, previewBlobCleanup, runVoiceCleanup, type BlobCleanupPreview, type VoiceCleanupPlan } from '../../utils/emStorageCleanup';
 import { formatBytes } from '../../utils/storageStats';
 import { Group, Row, resultSub } from './SettingsParts';
+import OrphanThumbs from './OrphanThumbs';
+import StorageDetailGroups from './StorageDetailGroups';
 
 type Busy = 'scan' | 'clean' | 'voice' | null;
 const WHERE_LIMIT = 8;
 
 const StorageCleanup: React.FC<{ onCleaned: () => Promise<void> | void }> = ({ onCleaned }) => {
     const [preview, setPreview] = useState<BlobCleanupPreview | null>(null);
+    const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
     const [voice, setVoice] = useState<VoiceCleanupPlan | null>(null);
     const [armed, setArmed] = useState<'image' | 'voice' | null>(null);
     const [busy, setBusy] = useState<Busy>(null);
@@ -32,7 +34,7 @@ const StorageCleanup: React.FC<{ onCleaned: () => Promise<void> | void }> = ({ o
         setBusy('scan'); setMessage(null); setArmed(null);
         try {
             const next = await previewBlobCleanup();
-            if (alive.current) setPreview(next);
+            if (alive.current) { setPreview(next); setKept(new Set()); }
         } catch (e) {
             if (alive.current) setMessage(fail('没扫完，什么都没动', e));
         } finally {
@@ -44,14 +46,11 @@ const StorageCleanup: React.FC<{ onCleaned: () => Promise<void> | void }> = ({ o
         if (armed !== 'image') { setArmed('image'); return; }
         setBusy('clean'); setArmed(null);
         try {
-            const before = preview?.orphan;
-            const result = await runBlobGc();
-            const next = result.aborted ? null : await previewBlobCleanup().catch(() => null);
+            const result = await cleanSeenOrphans(targets);
+            const next = await previewBlobCleanup().catch(() => null);
             if (!alive.current) return;
             setPreview(next);
-            setMessage(result.aborted
-                ? { tone: 'bad', text: '这次没扫完整，一张都没删' }
-                : { tone: 'ok', text: `清了 ${result.deleted} 张${before && result.deleted === before.count ? `，约 ${formatBytes(before.bytes)}` : ''}。上面的总量要过一会儿才降` });
+            setMessage({ tone: 'ok', text: `清了 ${result.deleted} 张，约 ${formatBytes(result.bytes)}。上面的总量要过一会儿才降` });
             await onCleaned();
         } catch (e) {
             if (alive.current) setMessage(fail('没清成', e));
@@ -78,26 +77,35 @@ const StorageCleanup: React.FC<{ onCleaned: () => Promise<void> | void }> = ({ o
         }
     };
 
+    const targets = preview ? preview.orphan.ids.filter(id => !kept.has(id)) : [];
+    const toggleKeep = (id: string) => {
+        setArmed(null);
+        setKept(prev => { const next = new Set(prev); if (!next.delete(id)) next.add(id); return next; });
+    };
+
     const voiceCount = voice ? voice.duplicate.keys.length + voice.stale.keys.length : 0;
     const voiceBytes = voice ? voice.duplicate.bytes + voice.stale.bytes : 0;
 
     return (
         <>
             <Group title="图片" testId="storage-cleanup"
-                foot="换过的头像、删掉的图、合并过的重复图，原图会一直留着。清之前会把所有 App 都翻一遍，三天内新存的不碰。删了找不回来。">
+                foot="换过的头像、删掉的图、合并过的重复图，原图会一直留着。清之前会把所有 App 都翻一遍，三天内新存的不碰。点一张图可以留着。没人用的图不在备份里，删了找不回来。">
                 <Row title={busy === 'scan' ? '正在翻…' : preview ? '重新算一遍' : '看看图都在哪'}
                     sub={message ? resultSub(message) : preview ? undefined : '先算，不会删'}
                     tone="link" disabled={busy !== null} onClick={() => void scan()} />
                 {preview && <Row title="没人用的旧图" value={preview.orphan.count ? `${preview.orphan.count} 张 · ${formatBytes(preview.orphan.bytes)}` : '没有'} />}
+                {preview && preview.orphan.count > 0 && <OrphanThumbs ids={preview.orphan.ids} kept={kept} onToggle={toggleKeep} />}
                 {preview && preview.orphan.count > 0 && (
-                    <Row title={busy === 'clean' ? '清理中…' : armed === 'image' ? `确定清掉这 ${preview.orphan.count} 张，找不回来` : '清掉'}
-                        tone="danger" disabled={busy !== null} onClick={() => void clean()} />
+                    <Row title={busy === 'clean' ? '清理中…' : armed === 'image' ? `确定清掉这 ${targets.length} 张，找不回来` : kept.size ? `清掉另外 ${targets.length} 张` : '清掉'}
+                        tone="danger" disabled={busy !== null || targets.length === 0} onClick={() => void clean()} />
                 )}
                 {preview && armed === 'image' && <Row title="先不清" tone="link" onClick={() => setArmed(null)} />}
                 {preview?.where.slice(0, WHERE_LIMIT).map(w => (
                     <Row key={w.label} title={w.label} sub={`${w.count} 张在用`} value={formatBytes(w.bytes)} />
                 ))}
             </Group>
+
+            <StorageDetailGroups />
 
             {voice && voice.totalCached > 0 && (
                 <Group title="角色语音缓存" foot="消息里已经有同一份的会清掉；只有缓存这一份的，30 天没听才清，想再听要重新合成。">

@@ -6,6 +6,7 @@
 import { extractRefs, DEFAULT_PREFIX } from '@rei-standard/blob-store';
 import { DB, openDB } from './db';
 import { iterateLabeledRefChunks } from './blobGc';
+import { currentMaintenanceHolder, releaseMaintenanceLock, tryAcquireMaintenanceLock } from './maintenanceLock';
 import { categoryOfStore, DATABASE_CATEGORY, STORAGE_CATEGORY_LABELS } from './storageCategories';
 
 /** 跟 SDK 的默认豁免一样：72 小时内新存的不碰。 */
@@ -13,7 +14,7 @@ const FRESH_MS = 72 * 3600 * 1000;
 
 export interface BlobCleanupPreview {
     total: { count: number; bytes: number };
-    orphan: { count: number; bytes: number };
+    orphan: { count: number; bytes: number; ids: string[] };
     /** 还被用着的图分别在哪，大的在前；一张图只算在第一个用到它的地方。 */
     where: { label: string; count: number; bytes: number }[];
 }
@@ -41,7 +42,7 @@ export async function previewBlobCleanup(now: number = Date.now()): Promise<Blob
     }
     const usedIds = [...usedBy.keys()];
     const total = { count: 0, bytes: 0 };
-    const orphan = { count: 0, bytes: 0 };
+    const orphan = { count: 0, bytes: 0, ids: [] as string[] };
     const where = new Map<string, { label: string; count: number; bytes: number }>();
     for (const id of await DB.listBlobAssetIds()) {
         const size = (await DB.getBlobAsset(id))?.size ?? 0;
@@ -58,9 +59,30 @@ export async function previewBlobCleanup(now: number = Date.now()): Promise<Blob
         const ts = parseIdTimestamp(id, now);
         if (ts !== null && now - ts < FRESH_MS) continue;
         if (usedIds.some(u => u.startsWith(id) || id.startsWith(u))) continue;
-        orphan.count++; orphan.bytes += size;
+        orphan.count++; orphan.bytes += size; orphan.ids.push(id);
     }
     return { total, orphan, where: [...where.values()].sort((a, b) => b.bytes - a.bytes) };
+}
+
+/**
+ * 只清她看过、没点「留着」的那几张：清之前重扫一遍，这会儿有人用了的不删。
+ * 扫不全会抛，一张不删。
+ */
+export async function cleanSeenOrphans(seenIds: readonly string[], now: number = Date.now()): Promise<{ deleted: number; bytes: number }> {
+    if (!tryAcquireMaintenanceLock('清理没人用的图')) throw new Error(`另一项存储维护（${currentMaintenanceHolder()}）正在进行，请稍后再试。`);
+    try {
+        const still = new Set((await previewBlobCleanup(now)).orphan.ids);
+        let deleted = 0, bytes = 0;
+        for (const id of seenIds) {
+            if (!still.has(id)) continue;
+            bytes += (await DB.getBlobAsset(id))?.size ?? 0;
+            await DB.deleteBlobAsset(id);
+            deleted++;
+        }
+        return { deleted, bytes };
+    } finally {
+        releaseMaintenanceLock();
+    }
 }
 
 /** 离线缓存实际多大。跨域看不到大小的（开机用的几个样式文件）不算，它们很小。 */
