@@ -6,6 +6,7 @@
  * 没接就如实说没接，绝不在角色的大脑失灵时偷偷换一个（设计第 5 节的硬性要求）。
  */
 
+import { fetchLlm } from './anthropic.mjs';
 import { readCredential } from './credentials.mjs';
 import { parseMomentReactions } from './moments.mjs';
 
@@ -344,7 +345,7 @@ export const createApiRunner = ({ config, fetchImpl = fetch }) => ({
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
         try {
-            const response = await fetchImpl(chatCompletionsUrl(cred.baseUrl), {
+            const response = await fetchLlm(fetchImpl, chatCompletionsUrl(cred.baseUrl), {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

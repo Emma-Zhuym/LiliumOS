@@ -15,6 +15,7 @@ interface TokenBreakdown {
     total: number;
     msgCount: number;
     pass: string;
+    cached?: number; // [EM: anthropic-native]
 }
 
 interface ChatHeaderShellProps {
@@ -550,7 +551,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                         {tokenBreakdown && (
                             <>
                                 <div>
-                                    <span className="text-slate-400">prompt:</span> {tokenBreakdown.prompt}　<span className="text-slate-400">completion:</span> {tokenBreakdown.completion}
+                                    <span className="text-slate-400">prompt:</span> {tokenBreakdown.prompt}　<span className="text-slate-400">completion:</span> {tokenBreakdown.completion}{tokenBreakdown.cached ? <>　<span className="text-slate-400">缓存读到:</span> {tokenBreakdown.cached}</> : null}{/* [EM: anthropic-native] */}
                                 </div>
                                 <div>
                                     <span className="text-slate-400">pass:</span> {tokenBreakdown.pass}　<span className="text-slate-400">历史条数(参考):</span> {tokenBreakdown.msgCount}

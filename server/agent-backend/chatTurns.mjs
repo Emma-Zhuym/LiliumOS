@@ -11,6 +11,7 @@
  */
 
 import { createJob, runJobNow, toJob } from './jobs.mjs';
+import { fetchLlm } from './anthropic.mjs';
 import { chatCompletionsUrl, extractContentText } from './runner.mjs';
 
 export const CHAT_TURN_KIND = 'chat_turn';
@@ -261,7 +262,7 @@ export const createChatTurnService = ({ db, deliver, fetchImpl = fetch, timeoutM
         if (stopSignal?.aborted) controller.abort();
         stopSignal?.addEventListener('abort', onStop, { once: true });
         try {
-            const response = await fetchImpl(chatCompletionsUrl(api.baseUrl), {
+            const response = await fetchLlm(fetchImpl, chatCompletionsUrl(api.baseUrl), {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

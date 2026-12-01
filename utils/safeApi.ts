@@ -224,6 +224,7 @@ class SseAssembler {
     // tool_calls 流式分片: OpenAI 约定按 index 分组, id/name 在首片, arguments 逐片拼接。
     // 不拼的话开了 stream 的工具模式(MCP 等)会静默丢掉全部工具调用。
     private toolCalls: any[] = [];
+    private anthropicContent: unknown[] | null = null; // [EM: anthropic-native] 工具循环要原样带回的内容块
     // 思考通道: DeepSeek/Gemini 系走 delta.reasoning_content, OpenRouter 走 delta.reasoning,
     // 部分 Claude 官转(CC 渠道)走 delta.thinking 或分块 content(数组里 type:'thinking')。
     // 丢掉它 = 开思考链的角色"不出思维链"(后处理从 message.reasoning_content 抽取),
@@ -279,6 +280,7 @@ class SseAssembler {
                 this.reasoning += dr;
                 reasoningDelta += dr;
             }
+            if (Array.isArray(choice.delta.anthropic_content)) this.anthropicContent = choice.delta.anthropic_content; // [EM: anthropic-native]
             if (choice.delta.role) this.role = choice.delta.role;
             if (Array.isArray(choice.delta.tool_calls)) {
                 for (const frag of choice.delta.tool_calls) {
@@ -332,6 +334,7 @@ class SseAssembler {
                     role: this.role,
                     content: this.content,
                     ...(this.reasoning ? { reasoning_content: this.reasoning } : {}),
+                    ...(this.anthropicContent ? { anthropic_content: this.anthropicContent } : {}), // [EM: anthropic-native]
                     ...(this.toolCalls.length ? {
                         tool_calls: this.toolCalls.filter(Boolean).map((tc, i) => ({ ...tc, id: tc.id || `call_sse_${i}` })),
                     } : {}),

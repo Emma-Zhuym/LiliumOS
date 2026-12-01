@@ -74,7 +74,9 @@ export function buildToolResultMessage(toolCall: ToolCallLike, content: string):
  * 不带的话 DeepSeek 思考模式可能 400，Kimi / GLM 看不到自己上一轮的打算，查完又去查一样的。
  * 只有后端自己给过这个字段才带，不会让不认识它的后端报错（思路参考上游 ae204278）。
  */
-export function toolTurnContinuation(message: any): { reasoning_content?: string } {
+export function toolTurnContinuation(message: any): { reasoning_content?: string; anthropic_content?: unknown[] } {
+    // [EM: anthropic-native] Claude 直连：带签名的原始内容块原样带回，有它就不用 reasoning_content
+    if (Array.isArray(message?.anthropic_content)) return { anthropic_content: message.anthropic_content };
     const reasoning = message?.reasoning_content;
     return typeof reasoning === 'string' && reasoning ? { reasoning_content: reasoning } : {};
 }

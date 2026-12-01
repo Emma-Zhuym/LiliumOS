@@ -88,6 +88,7 @@ import { Capacitor } from '@capacitor/core';
 import { formatBytes } from '../utils/format';
 import { isEmotionEvalSkipped } from '../utils/devDebug';
 import { isBenignApplicationConsoleMessage } from '../utils/applicationConsole';
+import { fetchLlm } from '../server/agent-backend/anthropic.mjs'; // [EM: anthropic-native]
 import { toMountedWorldbook } from '../utils/worldbook';
 import { initLocalStorageMirror } from '../utils/lsMirror';
 import { resolveCharacterApiConfig } from '../utils/characterApi';
@@ -1203,7 +1204,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
 
           try {
-              let response = await originalFetch(...sendArgs);
+              let response = await fetchLlm(originalFetch, ...sendArgs); // [EM: anthropic-native] Claude 官方地址在这里换成 Messages 格式，别的原样发
 
               // /chat/completions 是可能已经开始计费的请求。拿到任何 HTTP 响应后都不在
               // 兼容层静默重发：中转站可能在返回错误前已经把任务交给上游，重发会让用户

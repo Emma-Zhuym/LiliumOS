@@ -574,7 +574,7 @@ export const useChatAI = ({
 
     const [lastDigestResult, setLastDigestResult] = useState<DigestResult | null>(null);
     const [lastTokenUsage, setLastTokenUsage] = useState<number | null>(null);
-    const [tokenBreakdown, setTokenBreakdown] = useState<{ prompt: number; completion: number; total: number; msgCount: number; pass: string } | null>(null);
+    const [tokenBreakdown, setTokenBreakdown] = useState<{ prompt: number; completion: number; total: number; msgCount: number; pass: string; cached?: number } | null>(null);
     const [contextComposition, setContextComposition] = useState<ContextComposition | null>(null); // [EM: context-composition-state]
     const [lastSystemPrompt, setLastSystemPrompt] = useState<string>('');
 
@@ -762,7 +762,8 @@ export const useChatAI = ({
                 completion: data.usage.completion_tokens || 0,
                 total: data.usage.total_tokens,
                 msgCount,
-                pass
+                pass,
+                cached: data.usage.prompt_tokens_details?.cached_tokens || 0, // [EM: anthropic-native] 缓存里读到的
             };
             setTokenBreakdown(breakdown);
             console.log(`🔢 [Token Usage] pass=${pass} | prompt=${breakdown.prompt} completion=${breakdown.completion} total=${breakdown.total} | msgs_in_context=${msgCount}`);
