@@ -118,6 +118,8 @@ interface DateSessionProps {
     initialState?: DateState; // Resume state
     /** [EM: meet-suspend] 从挂起回来：没写完的话、画面上最后一条、还没回来的回复 */
     resume?: { draft: string; lastAssistant: string; pending?: Promise<unknown> };
+    /** [EM: meet-suspend] 先放着，去看看别的 */
+    onSuspend?: () => void;
     /** [EM: meet-suspend] 每次渲染把画面交给父组件，走开时它拿去挂起 */
     onSnapshot?: (read: () => { state: DateState; draft: string; lastAssistant: string }) => void;
     onSendMessage: (text: string, kind?: 'continue') => Promise<string>; // Returns AI content
@@ -154,6 +156,7 @@ const DateSession: React.FC<DateSessionProps> = ({
     peekStatus, 
     initialState,
     resume, // [EM: meet-suspend]
+    onSuspend, // [EM: meet-suspend]
     onSnapshot, // [EM: meet-suspend]
     onSendMessage, 
     onReroll, 
@@ -780,7 +783,7 @@ addToast('重播对话', 'info');
                     retryText={pendingRetryText || getPendingReplyText(messages)}
                     errorText={pendingRetryText && currentText.startsWith('(出错了') ? currentText : ''}
                     canReroll={canReroll} onSend={handleSend} onContinue={handleContinue} onReroll={() => void handleRerollClick()}
-                    onOpenSettings={() => setShowSettings(true)} onSpriteMode={() => updateCharacter(char.id, { dateSpriteMode: true })} onExit={handleExitClick}
+                    onOpenSettings={() => setShowSettings(true)} onSpriteMode={() => updateCharacter(char.id, { dateSpriteMode: true })} onExit={handleExitClick} onSuspend={() => onSuspend?.()}
                     onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onDeleteMessages={onDeleteMessages /* [EM: meet-longform-multiselect] */}
                     onToast={(text, type) => addToast(text, type)} />
                 {showSettings && (
@@ -997,8 +1000,8 @@ addToast('重播对话', 'info');
             )}
 
             {/* Exit Modal */}
-            <Modal isOpen={showExitModal} title="暂时离开?" onClose={() => setShowExitModal(false)} footer={<div className="flex gap-3 w-full"><button onClick={() => setShowExitModal(false)} className="flex-1 py-3 bg-slate-100 rounded-2xl text-slate-600 font-bold">留在这里</button><button onClick={handleExitClick} className="flex-1 py-3 bg-slate-800 text-white rounded-2xl font-bold">保存并退出</button></div>}>
-                <div className="text-center text-slate-500 text-sm py-2 leading-relaxed">选择“保存并退出”将保留当前对话进度。<br/>下次见面时，你可以选择继续话题。</div>
+            <Modal isOpen={showExitModal} title="暂时离开?" onClose={() => setShowExitModal(false)} footer={<div className="flex gap-3 w-full"><button onClick={() => { setShowExitModal(false); onSuspend?.(); }} className="flex-1 py-3 bg-slate-100 rounded-2xl text-slate-600 font-bold">先放着</button>{/* [EM: meet-suspend] 点外面就是留在这里 */}<button onClick={handleExitClick} className="flex-1 py-3 bg-slate-800 text-white rounded-2xl font-bold">保存并退出</button></div>}>
+                <div className="text-center text-slate-500 text-sm py-2 leading-relaxed">先放着：去看看别的，顶上留一条「见面中」，点一下原样回来。<br/>保存并退出：下次见面时可以继续话题。</div>
             </Modal>
 
             {/* Message Options Modal */}

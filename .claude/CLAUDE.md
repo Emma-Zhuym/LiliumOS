@@ -79,7 +79,7 @@ LiliumOS 和 SullyOS 早就各走各的了（git 认的合并基线停在 2026-0
 ### 吸收后必跑自检
 
 ```bash
-bash scripts/check-em-patches.sh   # 当前 407 项锚点检查，红了就是功能被冲掉
+bash scripts/check-em-patches.sh   # 当前 497 项锚点检查，红了就是功能被冲掉
 pnpm vitest run                    # 单元测试
 ```
 
@@ -577,6 +577,14 @@ if (m.type === 'interaction' && m.metadata?.kind === 'notion_diary_nudge') {
 - 上游文件只有五处接线（`types.ts` AppID 与备份字段、`constants.tsx`、`PhoneShell.tsx`、`safeAreaApps.ts`、`OSContext.tsx` 备份导出 / 恢复），`check-em-patches.sh` 的「小厨房」那几行钉着
 - 读小票的 API 预设 id 存本机 localStorage（`lilium.kitchen.receiptPresetId`），不进备份
 - 「柜子里」按 `pantryKindOf`（批次 `pantryKind` 优先，否则按名字猜）分速食 / 零食 / 饮料；米面油调料（staple）不上这张纸（阿萌 2026-10-14 定）
+
+### 47. 2026-12-01 从上游借思路自己写的一批
+- 逐项对照见 `docs/upstream-sync-2026-12-01.md`，每项都有独立文件和哨兵
+- **记忆提取失败不许当成「没有记忆」**（`extractionBatches.ts`）：会推水位的路径停在失败那批前面；只有真的 `[]` 才是没什么好记的
+- 世界书 `groupDisabled`（整组）和 `disable`（条目）是两回事；新增会带世界书的生成入口要传 `worldbookScene`，不传算「其他」
+- Claude 直连在 fetch 出口转换（`server/agent-backend/anthropic.mjs`，浏览器和 mini 共用，别引入 Node 专用模块）；`api.anthropic.com` 或以 `/messages` 结尾的地址才走
+- 见面「先放着」只在内存（`emSuspendedDate.ts`）；「保存并离开」才算结束
+- 主库加表要在 `utils/storageCategories.ts` 登记；往 `assets` 表放开机要用的东西，要加进 `DB.getBootAssets`
 
 ## 点子和待办往哪写
 

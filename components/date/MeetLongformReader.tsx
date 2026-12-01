@@ -52,6 +52,8 @@ interface Props {
     /** 换成立绘模式（一行一念逐条点）[EM: meet-redesign] */
     onSpriteMode: () => void;
     onExit: () => void;
+    /** 先放着：去别的 App，顶上留一条「见面中」[EM: meet-suspend] */
+    onSuspend: () => void;
     onEditMessage: (msg: Message) => void;
     onDeleteMessage: (msg: Message) => void;
     /** 多选删除 [EM: meet-longform-multiselect] */
@@ -251,13 +253,14 @@ const MeetLongformReader: React.FC<Props> = (props) => {
                     <Row disabled={!props.canReroll || isTyping} onClick={() => { setMenuOpen(false); props.onReroll(); }}>重写 TA 这一段</Row>
                     <Row onClick={() => { setMenuOpen(false); props.onSpriteMode(); }}>切到立绘模式</Row>
                     <Row onClick={() => { setMenuOpen(false); props.onOpenSettings(); }}>见面设置</Row>
+                    <Row onClick={() => { setMenuOpen(false); props.onSuspend(); }}>先放着，去看看别的</Row>
                     <Row onClick={() => { setMenuOpen(false); setExitOpen(true); }}>保存并离开</Row>
                 </div>
             </ClayDialog>
 
             <ClayDialog isOpen={exitOpen} title="先离开一下？" onClose={() => setExitOpen(false)}
-                footer={<Row onClick={() => { setExitOpen(false); props.onExit(); }}>保存并离开</Row>}>
-                <p style={{ margin: 0, fontSize: 15, lineHeight: '23px', color: F.textSecondary }}>这次见面会留着，下次进来可以接着聊。</p>
+                footer={<div className="flex flex-col" style={{ gap: 8 }}><Row onClick={() => { setExitOpen(false); props.onSuspend(); }}>先放着，去看看别的</Row><Row onClick={() => { setExitOpen(false); props.onExit(); }}>保存并离开</Row></div>}>
+                <p style={{ margin: 0, fontSize: 15, lineHeight: '23px', color: F.textSecondary }}>先放着：顶上留一条「见面中」，点一下原样回来。离开：这次见面存起来，下次进来可以接着聊。</p>
             </ClayDialog>
 
             <ClayDialog isOpen={!!picked} title={picked?.role === 'user' ? '我说的这段' : '这一段'} onClose={() => setPicked(null)}>

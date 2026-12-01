@@ -1144,6 +1144,7 @@ const DateApp: React.FC = () => {
                     peekStatus={peekStatus}
                     initialState={resumed?.charId === char.id ? resumed.state : char.savedDateState}
                     resume={resumed?.charId === char.id ? resumed : undefined} // [EM: meet-suspend]
+                    onSuspend={() => openApp(cameFromChat ? AppID.Chat : AppID.Launcher)} // [EM: meet-suspend] 不算结束，卸载时挂起
                     onSnapshot={read => { snapshotRef.current = read; }} // [EM: meet-suspend]
                     onSendMessage={(text, kind) => trackTurn(handleSendMessage(text, kind))}
                     onReroll={() => trackTurn(handleReroll())}
