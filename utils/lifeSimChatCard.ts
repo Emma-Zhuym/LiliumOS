@@ -1,5 +1,3 @@
-import { SimAction } from '../types';
-
 export interface LifeSimResetCardData {
     type: 'lifesim_reset_card';
     title: string;

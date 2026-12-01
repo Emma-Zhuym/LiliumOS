@@ -1,5 +1,5 @@
 import type { AvatarEmotion, AvatarFace } from './avatarPerformance';
-import type { CharacterProfile, SkinSet } from '../types';
+import type { CharacterProfile } from '../types';
 
 export const COMPANION_DATE_EMOTION_KEYS = ['normal', 'happy', 'angry', 'sad', 'shy'] as const;
 

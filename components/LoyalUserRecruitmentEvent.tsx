@@ -11,7 +11,6 @@ import {
 import { isDevDebugAvailable } from '../utils/devDebug';
 import {
     collectAndEvaluateLoyalUserEligibility,
-    LOYAL_RECRUITMENT_CUTOFF_ISO,
     LOYAL_RECRUITMENT_CRITERIA_VERSION,
     type LoyalEligibilityResult,
 } from '../utils/loyalUserEligibility';

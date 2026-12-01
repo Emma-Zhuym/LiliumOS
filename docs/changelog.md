@@ -36,6 +36,16 @@
 
 ## 2026-12
 
+### 2026-12-01 · 代码清理第一批：时钟不再每秒重画、删没人用的旧代码
+**操作**：Claude（小帕） · `ba318861`（和存储页那条同一个提交，两个会话共用文件夹时一起带上去的）+ 随后的收尾提交
+
+- 系统时钟只精确到分钟，原来却每秒让所有用到系统数据的界面重画一次；改成分钟变了才更新（`utils/emClockTick.ts`，哨兵 `clock-minute-tick`）
+- 删掉没有任何代码在用的旧文件：旧银行小屋、人生模拟「离线时发生了什么」（阿萌不要）、旧聊天顶栏 `ChatHeader`、旧语音收藏列表（2026-09-12 已并进收藏夹）、`launcherPagination`（桌面早已换成自由网格）、`companionLayoutStyles`、外置大脑等；根目录的 `pics/` 和 `更新日志/`（网站用的是 `public/changelogs/`）
+- 删掉没用的依赖：`pg`、`@neondatabase/serverless`、`@netlify/blobs`、`@netlify/functions`、`qrcode`（含类型包）、`buttplug`（Intiface 用自己写的客户端）；阿萌不打包安卓，`@capacitor/android`、`@capacitor/keyboard` 也去掉
+- 删掉约 100 个没人用的函数、常量和类型
+- 自检锚点 518 → 517（`launcherPagination` 那条随文件一起去掉）；在用的功能没有变化
+- 没动：旧编曲面板 3 个文件、旧手账 3 个文件，等阿萌定
+
 ### 2026-12-01 · 存储页：旧图缩略图、聊天图试压、记忆拆开数
 **操作**：Claude（小帕）
 

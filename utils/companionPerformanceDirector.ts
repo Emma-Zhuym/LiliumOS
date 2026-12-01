@@ -7,7 +7,6 @@ import {
   isCompleteAvatarPerformanceCuePack,
   parseAvatarPerformanceRehearsal,
   splitAvatarPerformanceSentences,
-  type AvatarPerformanceSentence,
 } from './avatarPerformanceRehearsal';
 import type { AvatarPerformanceCue } from './avatarPerformance';
 import { extractContent, safeFetchJson } from './safeApi';

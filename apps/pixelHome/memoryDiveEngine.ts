@@ -14,10 +14,10 @@ import type { APIConfig, CharacterProfile, CharacterBuff } from '../../types';
 import { MemoryNodeDB } from '../../utils/memoryPalace/db';
 import { DB } from '../../utils/db';
 import { fetchRemoteByRoom } from '../../utils/memoryPalace/supabaseVector';
-import { ROOM_SLOTS, ROOM_META, roomDisplayName } from './roomTemplates';
+import { ROOM_META, roomDisplayName } from './roomTemplates';
 import { safeFetchJson, extractContent, extractJson } from '../../utils/safeApi';
 import type {
-  DiveMode, DiveLLMRequest, DiveLLMResponse, DiveChoice,
+  DiveMode, DiveChoice,
   DiveDialogue, DiveBuffValues, DiveBuff, DiveResult, BuffType,
   DiveSession, RoomScript, DiveBeat, DiveScriptChoice,
 } from './memoryDiveTypes';

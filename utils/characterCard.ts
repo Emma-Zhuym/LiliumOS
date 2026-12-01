@@ -1,5 +1,3 @@
-import { CharacterProfile } from '../types';
-
 /**
  * 角色卡分享时必须剥离的字段清单。
  *
