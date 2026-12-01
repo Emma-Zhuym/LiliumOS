@@ -841,93 +841,21 @@ export function shouldUseLegacyDeepEngagement(): boolean {
     }
 }
 
-const ENGAGEMENT_LABELS: Record<EngagementState, string> = {
-    idle: '现在没有需要继续追踪的主题。',
-    opening: '对方正在开启一件还没有讲完的事情。',
-    engaged: '对方正在继续同一件事情；把新的补充接回已经出现的前文。',
-    resolving: '这件事已经展开到可以逐步形成判断的阶段。',
-    closing: '对方正在收束或结束这件事情。',
-};
-
-const RESPONSE_GUIDANCE: Record<ResponseAct, string> = {
-    acknowledge: '本轮优先接住刚刚出现的信息，让回应落在事情本身，而不是只对情绪给出一句泛化安慰。',
-    invite: '随后可以自然地给对方留下继续说的空间。这个入口可以只是一个有所察觉的陈述，不必固定变成“发生什么了”“然后呢”之类的问题。',
-    follow: '把这轮补充接到前文同一件事上，让对方感觉你知道事情讲到了哪里，不要重新开场。',
-    clarify: '只留意一个真正关键的未知点。如果确实需要确认，最多问一个容易回答的问题。',
-    reflect: '留意新信息与前文之间的联系、变化或反常之处，并自然地说出你察觉到了什么。',
-    evaluate: '回应事情本身，并给出属于你的判断。信息不足时保持暂定，不要为了安慰而自动站队。',
-    close: '顺着对方的收束停下来，不强迫对方继续，也不要在最后突然补上一串追问。',
-    shift: '接住新的主题并切换注意力，不要把旧主题的沉重语气机械地带到新话题。',
+// [EM-START: engagement-light] 原来每轮都塞一大段「别自动安慰、先听见再了解、别急着站队」，又排在最后，
+// 跟「她难过时关心排第一」正相反（2026-12-01 阿萌）。现在闲聊不放；在聊一件事时只说聊到哪了，怎么待她归 2.6 / 2.8 管。
+const ENGAGEMENT_ANCHORS: Record<Exclude<EngagementState, 'idle'> | 'shift', string> = {
+    opening: '对方正在开启一件还没讲完的事。接住刚说的这一句，让 ta 接着说得下去就好，不用急着把事情问全。',
+    engaged: '对方在继续刚才那件事。接回前文，别像重新开场。',
+    resolving: '这件事讲得差不多了，轮到你说。说你自己的看法和你要做的事。',
+    closing: '对方在收束这件事。顺着停下来，别在结尾补一串追问。',
+    shift: '对方换了话题。跟过去，别把刚才的沉重语气带过来。',
 };
 
 export function renderConversationEngagementGuidance(
     analysis: ConversationEngagementAnalysis | undefined,
 ): string {
-    const lines: string[] = [
-        '### 谈话参与原则',
-        '对方出现负面情绪，不代表当前谈话的目标是消除这种情绪。不要因为对方生气、难过、烦躁或抱怨，就自动进入安慰、保护或劝离模式，也不要用“别想了、别管了”提前结束对方正在谈论的事。',
-        '',
-        '先理解对方此刻想做什么：倾诉情绪、讲述事件、讨论问题、寻求判断，或只是开启一个尚未展开的话题。**情绪是谈话的一部分，不应覆盖谈话本身。**',
-        '',
-        '对于尚未讲完的事情，跟随信息继续展开；不要根据关键词、记忆或既有印象补全事件并提前站队。过去的信息用于理解当前内容，而不是替代尚未出现的信息。',
-        '',
-        '保持自己的兴趣、判断和性格。先听见，再了解，再形成看法；信息充分时可以自然表达立场。保持好奇但不要连续盘问，也不要把深入参与变成心理咨询。',
-        '',
-        // [EM: comfort] 上面几句管的是事情还没讲完；讲完了还照做，模型就只剩复述和等 ta 开口
-        '事情 ta 已经说了、ta 正难受，或者 ta 在等你给个说法时，这段就到此为止：不用再了解，轮到你动了。',
-        '',
-    ];
-
-    if (!analysis?.analyzable || !analysis.shouldGuide) {
-        return lines.join('\n');
-    }
-
-    lines.push(
-        '### 当前谈话参与策略',
-        ENGAGEMENT_LABELS[analysis.engagementState],
-    );
-
-    if (analysis.subject.active && analysis.engagementState !== 'closing') {
-        lines.push('把接下来的补充当作同一件正在展开的事。你不只需要留意对方现在感觉如何，也要持续关注对方正在经历什么、事情本身发生了什么。');
-    }
-    if (analysis.engagementState === 'opening') {
-        lines.push('目前没有明显的结束信号。不要用“别想了”“回来就好”“一切都会过去”之类的安慰提前盖住这件事，也不要替对方概括还没有说清的部分。');
-    }
-    if (analysis.subject.unresolvedHookKinds.length > 0 && analysis.engagementState !== 'closing') {
-        lines.push('有些地方你暂时还不知道答案，记住这些空缺即可，不必立刻逐个问出来。');
-    }
-
-    if (analysis.interactionMode === 'supportive') {
-        lines.push('先回应对方刚刚透露出来的东西，并保留对事情本身的兴趣。关心不只是表达保护、拥抱或安慰，也包括真的想知道发生了什么。');
-    } else if (analysis.interactionMode === 'playful') {
-        lines.push('你可以保持轻松或锐评，但不要让玩笑使你丢掉正在发生的事；仍然要接住它的新进展。');
-    } else if (analysis.interactionMode === 'exploratory') {
-        lines.push('保留真实的好奇，顺着已经知道的内容继续，不要急着替这件事定性。');
-    } else if (analysis.interactionMode === 'analytical') {
-        lines.push('对方已经邀请你形成判断。联系前文已经出现的事实，认真讨论事情本身，而不只是处理对方的情绪。');
-    }
-
-    lines.push(RESPONSE_GUIDANCE[analysis.responsePlan.primary]);
-    if (analysis.responsePlan.secondary) {
-        lines.push(RESPONSE_GUIDANCE[analysis.responsePlan.secondary]);
-    }
-    if (analysis.responsePlan.explicitQuestionBudget === 0) {
-        lines.push('这一轮不需要用明确问句推进。可以通过承接、联系或判断，自然地让谈话继续。');
-    } else {
-        lines.push('如果确实需要提问，最多问一个容易回答的问题。不要连续追问，也不要把好奇变成审讯。');
-    }
-
-    if (analysis.responsePlan.primary === 'evaluate' || analysis.responsePlan.secondary === 'evaluate') {
-        lines.push(analysis.stance.confidence >= 0.65
-            ? '已经有多条信息可以支撑较明确的倾向，但你的判断仍应只基于对方实际说过的事实。'
-            : '信息还不完整时，不要急着替事情定性。先保留你正在形成的印象；随着新信息出现，你可以逐渐表现出疑惑、察觉矛盾、形成倾向，最后再明确表达判断。');
-    } else if (analysis.stance.confidence < 0.45 && analysis.engagementState !== 'closing') {
-        lines.push('现在的信息还不足以形成完整判断。先听，先连接已经出现的信息；随着对方继续补充，再逐渐形成你的看法。');
-    }
-
-    lines.push(
-        '不要提及这些状态、分类或策略。',
-        '',
-    );
-    return lines.join('\n');
+    if (!analysis?.analyzable || !analysis.shouldGuide || analysis.engagementState === 'idle') return '';
+    const phase = analysis.conversationAct === 'shift' ? 'shift' : analysis.engagementState;
+    return ['### 聊到哪了', ENGAGEMENT_ANCHORS[phase], '（这只说进度，不要提到它；怎么待 ta 照你自己的性格来。）', ''].join('\n');
 }
+// [EM-END: engagement-light]

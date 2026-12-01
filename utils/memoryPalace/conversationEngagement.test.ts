@@ -49,17 +49,9 @@ describe('M3 v2 Conversation Engagement', () => {
         expect(result.analysis.reasons).toContain('personal_load');
 
         const guidance = renderConversationEngagementGuidance(result.analysis);
-        expect(guidance).toContain('### 谈话参与原则');
-        expect(guidance).toContain('对方出现负面情绪，不代表当前谈话的目标是消除这种情绪');
-        expect(guidance).toContain('情绪是谈话的一部分，不应覆盖谈话本身');
-        expect(guidance).toContain('不要根据关键词、记忆或既有印象补全事件并提前站队');
-        expect(guidance).not.toContain('User');
-        expect(guidance).toContain('先听见，再了解，再形成看法');
-        expect(guidance).toContain('### 当前谈话参与策略');
-        expect(guidance).toContain('持续关注对方正在经历什么');
-        expect(guidance).toContain('不要用“别想了”“回来就好”“一切都会过去”');
-        expect(guidance).toContain('不必固定变成“发生什么了”“然后呢”');
-        expect(guidance).toContain('你不只需要留意');
+        expect(guidance).toContain('### 聊到哪了');
+        expect(guidance).toContain('还没讲完的事');
+        expect(guidance).not.toMatch(/安慰|站队|先听见/);
         expect(guidance).not.toContain('角色');
         expect(guidance).not.toContain('我很累');
     });
@@ -80,7 +72,7 @@ describe('M3 v2 Conversation Engagement', () => {
             primary: 'acknowledge',
             secondary: 'invite',
         });
-        expect(renderConversationEngagementGuidance(result.analysis)).toContain('事情本身发生了什么');
+        expect(renderConversationEngagementGuidance(result.analysis)).toContain('还没讲完的事');
     });
 
     it.each([
@@ -104,9 +96,7 @@ describe('M3 v2 Conversation Engagement', () => {
         expect(result.analysis.engagementState).toBe('idle');
         expect(result.analysis.shouldGuide).toBe(false);
         expect(result.state.activeSubject).toBeUndefined();
-        const guidance = renderConversationEngagementGuidance(result.analysis);
-        expect(guidance).toContain('### 谈话参与原则');
-        expect(guidance).not.toContain('### 当前谈话参与策略');
+        expect(renderConversationEngagementGuidance(result.analysis)).toBe('');
     });
 
     it('keeps the same subject through elaboration and a low-information continuation', () => {
@@ -155,7 +145,7 @@ describe('M3 v2 Conversation Engagement', () => {
         expect(resolving.analysis.engagementState).toBe('resolving');
         expect(['reflect', 'evaluate']).toContain(resolving.analysis.responsePlan.primary);
         expect(resolving.analysis.responsePlan.explicitQuestionBudget).toBe(0);
-        expect(renderConversationEngagementGuidance(resolving.analysis)).toContain('先保留你正在形成的印象');
+        expect(renderConversationEngagementGuidance(resolving.analysis)).toContain('轮到你说');
     });
 
     it('closes the old subject and opens a new one when the user shifts topics', () => {

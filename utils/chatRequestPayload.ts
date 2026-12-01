@@ -460,7 +460,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         if (engagementTrace?.engine === 'legacy_depth') {
             volatileTail += renderDeepEngagementGuidance(engagementTrace.analysis as DeepEngagementAnalysis | undefined);
         } else if (engagementTrace?.engine === 'conversation_v2') {
-            // M3 核心原则常驻；分析结果只决定是否在后面追加当轮状态策略。
+            // [EM: engagement-light] 闲聊不放；在聊一件事才带一句「聊到哪了」。
             volatileTail += renderConversationEngagementGuidance(
                 engagementTrace.analysis as ConversationEngagementAnalysis | undefined,
             );
