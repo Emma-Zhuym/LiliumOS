@@ -317,19 +317,20 @@ export const saveExternalHealthSnapshot = (snapshot: ExternalHealthSnapshot): vo
 // [EM-START: apple-health-daily-history]
 // HealthSync 会把所有 Apple 原始样本永久归档在 HA 内。这里仅缓存按日汇总，
 // 原始读数仍以 Home Assistant 为事实来源，避免在 LiliumOS 复制一整套健康库。
-export const loadExternalHealthDailySummaries = (): Record<string, ExternalHealthSnapshot> => {
-    try {
-        const raw = localStorage.getItem(EXTERNAL_HEALTH_DAILY_KEY);
-        if (!raw) return {};
-        const parsed = JSON.parse(raw) as Record<string, Partial<ExternalHealthSnapshot>>;
-        return Object.fromEntries(Object.entries(parsed).filter(([date, snapshot]) =>
-            /^\d{4}-\d{2}-\d{2}$/.test(date)
+const validDailySummaries = (parsed: Record<string, Partial<ExternalHealthSnapshot>>): Record<string, ExternalHealthSnapshot> =>
+        Object.fromEntries(Object.entries(parsed).filter(([date, snapshot]) =>
+            !!snapshot && /^\d{4}-\d{2}-\d{2}$/.test(date)
             && snapshot.source === 'healthsync-home-assistant'
             && snapshot.summaryKind === 'daily'
             && snapshot.summaryDate === date
             && typeof snapshot.fetchedAt === 'string'
             && typeof snapshot.updatedAt === 'string',
         )) as Record<string, ExternalHealthSnapshot>;
+
+export const loadExternalHealthDailySummaries = (): Record<string, ExternalHealthSnapshot> => {
+    try {
+        const raw = localStorage.getItem(EXTERNAL_HEALTH_DAILY_KEY);
+        return raw ? validDailySummaries(JSON.parse(raw)) : {};
     } catch {
         return {};
     }
@@ -337,6 +338,17 @@ export const loadExternalHealthDailySummaries = (): Record<string, ExternalHealt
 
 export const loadExternalHealthDailySummary = (date: string): ExternalHealthSnapshot | null =>
     loadExternalHealthDailySummaries()[date] ?? null;
+
+/** 恢复按日归档（随备份 emExternalHealthDaily）：按日期合并，同一天留取得更晚的那份 */
+export const importExternalHealthDailySummaries = (raw: unknown): void => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+    const merged = loadExternalHealthDailySummaries();
+    for (const [date, summary] of Object.entries(validDailySummaries(raw as Record<string, Partial<ExternalHealthSnapshot>>))) {
+        if (!merged[date] || merged[date].fetchedAt < summary.fetchedAt) merged[date] = summary;
+    }
+    const trimmed = Object.entries(merged).sort(([a], [b]) => b.localeCompare(a)).slice(0, MAX_DAILY_SUMMARIES);
+    try { localStorage.setItem(EXTERNAL_HEALTH_DAILY_KEY, JSON.stringify(Object.fromEntries(trimmed))); } catch { /* 存不下就算了，HA 里还有原始数据 */ }
+};
 
 export const saveExternalHealthDailySummary = (summary: ExternalHealthSnapshot): void => {
     if (summary.summaryKind !== 'daily' || !summary.summaryDate) return;

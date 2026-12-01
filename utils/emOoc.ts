@@ -94,6 +94,30 @@ export const unpinOoc = (charId: string, id: number) => savePins(charId, loadOoc
 
 export const isOocPinned = (charId: string, id: number) => loadOocPins(charId).some(p => p.id === id);
 
+/** 备份：角色 id → 钉住的几条（2026-12-01） */
+export const exportOocPins = (): Record<string, OocPin[]> => {
+    const prefix = pinsKey('');
+    const out: Record<string, OocPin[]> = {};
+    for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (!key?.startsWith(prefix)) continue;
+        const charId = key.slice(prefix.length);
+        const pins = loadOocPins(charId);
+        if (charId && pins.length) out[charId] = pins;
+    }
+    return out;
+};
+
+/** 恢复：只覆盖备份里有的角色 */
+export const importOocPins = (raw: unknown) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+    for (const [charId, pins] of Object.entries(raw as Record<string, unknown>)) {
+        if (!charId || !Array.isArray(pins)) continue;
+        const valid = pins.filter((p): p is OocPin => !!p && typeof p.text === 'string' && Number.isFinite(p.id));
+        if (valid.length) savePins(charId, valid.slice(-PINS_MAX));
+    }
+};
+
 /** 每一轮都带：钉住的那几条 */
 export const buildOocPinsInjection = (charId: string, userName: string, pins = loadOocPins(charId)): string => {
     if (!pins.length) return '';

@@ -4472,6 +4472,9 @@ export interface FullBackupData {
     emContactRemarkChanges?: Record<string, import('./utils/contactRemarks').ContactRemarkChange>; // [EM: contact-remark-aware] 最近一次改备注（em_remark_changes_v1）
     emDatePlans?: import('./utils/emDatePlans').DatePlan[]; // [EM: date-plans] TA 给阿萌安排的约会（em_date_plans_v1）
     emHealthCustomSymptoms?: import('./utils/healthCustomSymptoms').CustomSymptoms; // [EM: health-custom-symptoms] 她自己加的症状（em_health_custom_symptoms_v1）
+    emOocPins?: Record<string, import('./utils/emOoc').OocPin[]>; // 钉住的 OOC，角色 id → 几条（em_ooc_pins_v1:*）
+    emExternalHealthDaily?: Record<string, import('./utils/externalHealth').ExternalHealthSnapshot>; // Apple Health 按日归档
+    emSmallAssets?: import('./utils/emBackupExtras').SmallAssetRow[]; // 纯文字备份：聊天 CSS 预设、像素小人 / 家园配色
     emPromises?: import('./utils/emPromises').CharPromise[]; // [EM: char-promises] TA 答应她的事（em_char_promises_v1）
     // [EM-END: em-backup-gaps]
 }

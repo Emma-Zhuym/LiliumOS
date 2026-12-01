@@ -24,6 +24,7 @@ import { createXhsLoginProbe } from './xhsFeed.mjs';
 import { createHaWatchdogHandler, createTemporalRefreshHandler, createTestPingHandler, probeHomeAssistant, syncState } from './kinds.mjs';
 import { createApiRunner, createCodexRunnerStub } from './runner.mjs';
 import { createJob, inQuietWindow, recoverStaleLeases, runTick } from './jobs.mjs';
+import { createDbBackup } from './dbBackup.mjs';
 import { createMcpClient } from './mcp.mjs';
 import { cleanup as cleanupOutbox, enqueue } from './outbox.mjs';
 import { createPusher, recordDeliveries } from './push.mjs';
@@ -274,6 +275,7 @@ const ensureWatchdogJob = (db, now = new Date()) => {
 export const startScheduler = ctx => {
     const { db, handlers } = ctx;
     recoverStaleLeases(db);
+    const backupDb = createDbBackup(db, ctx.config, { timeZone: () => getSetting(db, 'timezone') || 'America/Chicago' });
     let running = false;
     const tick = async () => {
         if (running) return;        // 上一轮还没跑完就跳过这一轮，别让慢任务把巡逻挤成串
@@ -284,6 +286,7 @@ export const startScheduler = ctx => {
             ensureHeartbeatJobs(ctx);
             await runTick(db, { handlers, quiet: ctx.quietState() });
             cleanupOutbox(db);
+            backupDb();
         } catch (error) {
             console.error(`[agent] 巡逻出错：${error?.message || error}`);
         } finally {

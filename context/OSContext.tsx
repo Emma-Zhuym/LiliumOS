@@ -27,6 +27,9 @@ import { exportPresetLibrary, importPresetLibrary } from '../utils/presetLibrary
 import { exportDatePlans, importDatePlans } from '../utils/emDatePlans'; // [EM: date-plans]
 import { exportCustomSymptoms, importCustomSymptoms } from '../utils/healthCustomSymptoms'; // [EM: health-custom-symptoms]
 import { exportPromises, importPromises } from '../utils/emPromises'; // [EM: char-promises]
+import { exportOocPins, importOocPins } from '../utils/emOoc';
+import { loadExternalHealthDailySummaries, importExternalHealthDailySummaries } from '../utils/externalHealth';
+import { exportSmallAssets, importSmallAssets } from '../utils/emBackupExtras';
 // [EM-END: em-backup-gaps]
 import { initPwaIcon, clearPwaIcon } from '../utils/appIcon';
 import { LEGACY_DEFAULT_WALLPAPER, isLegacyDefaultWallpaper, shouldPreserveLegacyDefaultWallpaper } from '../utils/wallpaperCompat';
@@ -4445,6 +4448,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               emPresetLibrary: (mode === 'text_only' || mode === 'full') ? exportPresetLibrary() : undefined, // [EM: preset-library] 素材库（预设原文，只进她的私有备份仓库）
               emHealthCustomSymptoms: (mode === 'text_only' || mode === 'full') ? exportCustomSymptoms() : undefined, // [EM: health-custom-symptoms]
               emPromises: (mode === 'text_only' || mode === 'full') ? exportPromises() : undefined, // [EM: char-promises]
+              emOocPins: (mode === 'text_only' || mode === 'full') ? exportOocPins() : undefined,
+              emExternalHealthDaily: (mode === 'text_only' || mode === 'full') ? loadExternalHealthDailySummaries() : undefined,
               // [EM-END: em-backup-gaps]
               // 桌面电子宠物主题的主色调偏好（账号级 localStorage）。room_card 涓流卡片本身
               // 是普通消息、随 messages store 一起导出，这里只补带走这个纯外观偏好。
@@ -4505,6 +4510,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // 文字 / 卡片 / 对话收藏的索引同样只读这一行。图片收藏只有指纹和引用，
               // 对话里的图片行是 blob 令牌；文字备份不带图，恢复后这些图显示为缺失。
               backupData.contentFavoritesIndex = { version: 1, items: await listContentFavorites() };
+              backupData.emSmallAssets = await exportSmallAssets(); // [EM: em-backup-gaps]
               // [EM-END: text-content-favorites]
               if (backupData.socialAppData?.userProfile) backupData.socialAppData.userProfile = stripBackupImages(backupData.socialAppData.userProfile);
               if (backupData.socialAppData?.userBg) backupData.socialAppData.userBg = stripBackupImages(backupData.socialAppData.userBg);
@@ -4964,6 +4970,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const restoredAssetFiles = new Set<string>();
       let totalAssetFiles = 0;
       let databaseTouched = false; // [EM: import-marker-after-write]
+      _importStartedAt = null;
       let lastProgress = 0;
       let lastCurrent = '解析备份文件';
       let lastCurrentFile: string | undefined;
@@ -5361,6 +5368,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (data.emPresetLibrary !== undefined) importPresetLibrary(data.emPresetLibrary); // [EM: preset-library]
           if (data.emHealthCustomSymptoms !== undefined) importCustomSymptoms(data.emHealthCustomSymptoms); // [EM: health-custom-symptoms]
           if (data.emPromises !== undefined) importPromises(data.emPromises); // [EM: char-promises]
+          if (data.emOocPins !== undefined) importOocPins(data.emOocPins);
+          if (data.emExternalHealthDaily !== undefined) importExternalHealthDailySummaries(data.emExternalHealthDaily);
+          if (data.emSmallAssets !== undefined) await importSmallAssets(data.emSmallAssets);
           // [EM-END: em-backup-gaps]
           if (data.eventNotifFlags && typeof data.eventNotifFlags === 'object') {
               for (const [key, val] of Object.entries(data.eventNotifFlags)) {

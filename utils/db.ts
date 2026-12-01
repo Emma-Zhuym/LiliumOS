@@ -1415,6 +1415,17 @@ export const DB = {
   },
   // [EM-END: boot-assets]
 
+  // [EM: em-backup-gaps] 按前缀取几行素材，不碰整张表
+  getAssetsByPrefix: async (prefix: string): Promise<{ id: string; data: any }[]> => {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+          const req = db.transaction(STORE_ASSETS, 'readonly').objectStore(STORE_ASSETS)
+              .getAll(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+      });
+  },
+
   getAsset: async (id: string): Promise<string | null> => {
       const db = await openDB();
       return new Promise((resolve, reject) => {
