@@ -253,26 +253,20 @@ export function renderInteractionAdaptationGuidance(
     if (Math.abs(shifts.length) >= 0.045 || noticeableLengthImpulse) {
         const direction = noticeableLengthImpulse ? impulseLengthDelta : shifts.length;
         lines.push(direction < 0
-            ? '回应可以比你平时稍短一些，少铺垫，保留自然停顿。'
-            : '对方此刻愿意展开；如果你确实有内容，可以比平时多说一点，但不要为了匹配长度硬凑。');
+            ? '对方这一阵的消息明显变短。'
+            : '对方这一阵的消息明显变长，愿意展开。');
     }
     if (Math.abs(shifts.rhythm) >= 0.045 || noticeableRhythmImpulse) {
         const direction = noticeableRhythmImpulse ? impulseRhythmDelta : shifts.rhythm;
         lines.push(direction > 0
-            ? '跟上现在较快的来回节奏，反应可以更直接。'
-            : '现在的交流节奏偏慢，允许回应从容一些，不必催着推进。');
+            ? '来回的节奏偏快。'
+            : '来回的节奏偏慢。');
     }
     if (Math.abs(shifts.energy) >= 0.04 || noticeableEnergyImpulse) {
         const direction = noticeableEnergyImpulse ? impulseEnergyDelta : shifts.energy;
         lines.push(direction > 0
-            ? '可以接住对方此刻更高的兴致或情绪能量，但强度仍以你的性格为上限。'
-            : '对方此刻能量偏低，适当收住声量，不必强行热场。');
-    }
-    if (policy.punctuation >= 0.2 && shifts.punctuation > 0.06) {
-        lines.push('标点力度可以轻微跟上，但不要机械复制。');
-    }
-    if (policy.emoji >= 0.2 && shifts.emoji > 0.06) {
-        lines.push('若你本来就会使用 emoji，可以略微增加；没有这个习惯就不要突然使用。');
+            ? '对方此刻兴致比平时高。'
+            : '对方此刻能量比平时低。');
     }
 
     const hasImpulse = analysis.hasTrend && (
@@ -285,13 +279,13 @@ export function renderInteractionAdaptationGuidance(
     if (lines.length === 0) return '';
 
     const intro = hasImpulse
-        ? '对方这一轮的步伐和最近几轮有明显变化；只在当前回应里轻微跟上即可。'
-        : '跟随对方这一阵的交流步伐即可，不需要刻意表演。';
+        ? '对方这一轮和最近几轮有明显变化（只是看到的，不代表原因）：'
+        : '对方这一阵是这样的（只是看到的，不代表原因）：';
     return [
         '### 此刻的交流节奏',
         intro,
         ...lines,
-        '这只是相处节奏的轻微调整。你的立场、关系距离、语言气质和判断方式仍然属于你自己；不要复刻对方措辞，也不要把这次适应学回角色基线。',
+        '知道就好，跟不跟、怎么接，照你自己的性格来；语言气质还是你的，别替 ta 猜为什么。', // [EM: pace-observe-only] 原来低落时叫 TA「收住声量」，跟 2.8「还是平时那个你」打架
         '',
     ].join('\n');
 }
