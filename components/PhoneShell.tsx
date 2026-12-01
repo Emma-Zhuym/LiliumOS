@@ -1,3 +1,4 @@
+import SuspendedDateBar from './date/SuspendedDateBar'; // [EM: meet-suspend]
 import { createPreloadableLazy, type PreloadableLazy } from './os/preloadableLazy';
 import { isBrowserBackGuardState, makeBrowserBackGuardState } from '../utils/browserBackGuard';
 
@@ -963,6 +964,8 @@ const PhoneShell: React.FC = () => {
               <span className="opacity-70">点击返回</span>
             </button>
           )}
+
+          <SuspendedDateBar below={!!suspendedCall && activeApp !== AppID.Call} />{/* [EM: meet-suspend] */}
 
           {/* Overlays: Global Mini Player (when music is playing in background) */}
           <GlobalMiniPlayer />

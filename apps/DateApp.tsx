@@ -1,6 +1,6 @@
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { CharacterProfile, Message, DateState, AppID } from '../types';
@@ -22,6 +22,7 @@ import { trackEvent } from '../utils/analytics';
 import { markAmsgStateDirty } from '../utils/amsgStateSync';
 import StoryTheater from '../components/date/story/StoryTheater';
 import { dateLaunch, type DateLaunchIntent } from '../utils/dateLaunch';
+import { getSuspendedDate, resumableDate, setSuspendedDate, type SuspendedDate } from '../utils/emSuspendedDate'; // [EM: meet-suspend]
 import MeetExtraApp from '../components/meetExtra/MeetExtraApp'; // [EM: meet-extra]
 import { materializeVisionDescriptions } from '../utils/visionApi';
 import { shareOrDownloadFile } from '../utils/shareExport';
@@ -216,6 +217,53 @@ const DateApp: React.FC = () => {
         }
     }, []); // 仅挂载时检查一次
 
+    // [EM-START: meet-suspend] 中途走开就挂起，回来接着见（utils/emSuspendedDate.ts）
+    const [resumed, setResumed] = useState<SuspendedDate | null>(null);
+    const resumedRef = useRef<SuspendedDate | null>(null);
+    const pendingTurnRef = useRef<Promise<unknown> | undefined>(undefined);
+    const snapshotRef = useRef<(() => { state: DateState; draft: string; lastAssistant: string }) | null>(null);
+    const exitedRef = useRef(false);
+    const trackTurn = <T,>(turn: Promise<T>): Promise<T> => {
+        pendingTurnRef.current = turn;
+        const done = () => { if (pendingTurnRef.current === turn) pendingTurnRef.current = undefined; };
+        turn.then(done, done);
+        return turn;
+    };
+    useEffect(() => { if (mode === 'session') exitedRef.current = false; else snapshotRef.current = null; }, [mode]);
+
+    // 打开见面：有挂着的就直接回去。要去别的角色就不恢复，那场的进度已经存成「继续上次」。
+    useLayoutEffect(() => {
+        const suspended = resumableDate(dateAutoStartCharId, !!dateLaunch.peek());
+        if (!suspended || !characters.some(c => c.id === suspended.charId)) { setSuspendedDate(null); return; }
+        resumedRef.current = suspended;
+        setResumed(suspended);
+        setActiveCharacterId(suspended.charId);
+        setCameFromChat(suspended.cameFromChat || !!dateAutoStartCharId);
+        setMeetSurface('companion');
+        setPeekStatus(suspended.peekStatus);
+        setHasSavedOpening(true);
+        setMode('session');
+        if (suspended.pending) {
+            const pending = trackTurn(suspended.pending);
+            const reload = () => { void loadDateMessagesRef.current(); };
+            pending.then(reload, reload);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    const loadDateMessagesRef = useRef(loadDateMessages);
+    loadDateMessagesRef.current = loadDateMessages;
+
+    const suspendOnUnmountRef = useRef<() => void>(() => {});
+    suspendOnUnmountRef.current = () => {
+        const read = snapshotRef.current;
+        if (mode !== 'session' || exitedRef.current || !char || !read) return;
+        const snapshot = read();
+        updateCharacter(char.id, { savedDateState: snapshot.state });
+        setSuspendedDate({ charId: char.id, charName: char.name, cameFromChat, peekStatus, pending: pendingTurnRef.current, ...snapshot });
+    };
+    useEffect(() => () => suspendOnUnmountRef.current(), []);
+    // [EM-END: meet-suspend]
+
     // --- Navigation Helpers ---
     const handleBack = () => {
         if (mode === 'peek') {
@@ -268,6 +316,7 @@ const DateApp: React.FC = () => {
     // 并记住「来自聊天」，退出见面时回到聊天。
     useEffect(() => {
         if (!dateAutoStartCharId) return;
+        if (resumedRef.current?.charId === dateAutoStartCharId && getSuspendedDate() === resumedRef.current) { consumeDateAutoStart(); return; } // [EM: meet-suspend] 已经回到挂着的那场
         const target = characters.find(c => c.id === dateAutoStartCharId);
         consumeDateAutoStart();
         setCameFromChat(true);
@@ -634,6 +683,10 @@ const DateApp: React.FC = () => {
     };
 
     const onExitSession = (finalState: DateState) => {
+        exitedRef.current = true; // [EM: meet-suspend]
+        setResumed(null);
+        resumedRef.current = null;
+        setSuspendedDate(null);
         // 用户主动保存并退出 = 干净退出，撤销恢复哨兵。
         clearDateResumeAttempt();
         if (char) {
@@ -1089,9 +1142,11 @@ const DateApp: React.FC = () => {
                     userProfile={userProfile}
                     messages={dateMessages}
                     peekStatus={peekStatus}
-                    initialState={char.savedDateState}
-                    onSendMessage={handleSendMessage}
-                    onReroll={handleReroll}
+                    initialState={resumed?.charId === char.id ? resumed.state : char.savedDateState}
+                    resume={resumed?.charId === char.id ? resumed : undefined} // [EM: meet-suspend]
+                    onSnapshot={read => { snapshotRef.current = read; }} // [EM: meet-suspend]
+                    onSendMessage={(text, kind) => trackTurn(handleSendMessage(text, kind))}
+                    onReroll={() => trackTurn(handleReroll())}
                     onExit={onExitSession}
                     onEditMessage={(msg) => { setEditTargetMsg(msg); setEditContent(msg.content); setIsEditModalOpen(true); }}
                     onDeleteMessage={handleDeleteMessage}

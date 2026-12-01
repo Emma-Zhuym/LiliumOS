@@ -116,6 +116,10 @@ interface DateSessionProps {
     messages: Message[]; // The DB messages for history/novel mode
     peekStatus: string;  // Initial text from the Peek phase
     initialState?: DateState; // Resume state
+    /** [EM: meet-suspend] 从挂起回来：没写完的话、画面上最后一条、还没回来的回复 */
+    resume?: { draft: string; lastAssistant: string; pending?: Promise<unknown> };
+    /** [EM: meet-suspend] 每次渲染把画面交给父组件，走开时它拿去挂起 */
+    onSnapshot?: (read: () => { state: DateState; draft: string; lastAssistant: string }) => void;
     onSendMessage: (text: string, kind?: 'continue') => Promise<string>; // Returns AI content
     onReroll: () => Promise<string>;
     onExit: (currentState: DateState) => void;
@@ -149,6 +153,8 @@ const DateSession: React.FC<DateSessionProps> = ({
     messages, 
     peekStatus, 
     initialState,
+    resume, // [EM: meet-suspend]
+    onSnapshot, // [EM: meet-suspend]
     onSendMessage, 
     onReroll, 
     onExit,
@@ -179,9 +185,9 @@ const DateSession: React.FC<DateSessionProps> = ({
     const [observation, setObservation] = useState<DateObservation | null>(initialState?.observation ?? null);
     
     // Interaction State
-    const [input, setInput] = useState('');
-    const [showInputBox, setShowInputBox] = useState(false);
-    const [isTyping, setIsTyping] = useState(false); // Waiting for API
+    const [input, setInput] = useState(resume?.draft ?? ''); // [EM: meet-suspend]
+    const [showInputBox, setShowInputBox] = useState(!!resume?.draft); // [EM: meet-suspend]
+    const [isTyping, setIsTyping] = useState(!!resume?.pending); // Waiting for API [EM: meet-suspend]
     const [isShowingOpening, setIsShowingOpening] = useState(!initialState); // True until first user interaction
     const [showExitModal, setShowExitModal] = useState(false);
     // API 失败时本地记住本轮输入，不依赖父组件的 DB 刷新是否已经完成；用户可直接点重试。
@@ -548,7 +554,15 @@ const DateSession: React.FC<DateSessionProps> = ({
         return '';
     }, [messages]);
     const dialogueSyncMountRef = useRef(false);
+    const restoredAssistantRef = useRef<string | undefined>(resume?.lastAssistant); // [EM: meet-suspend]
     useEffect(() => {
+        // [EM-START: meet-suspend] 回来时读到的还是挂起时那条就别从头重播；不一样说明走开的时候回复到了，接着播
+        if (restoredAssistantRef.current !== undefined) {
+            if (!lastAssistantContent || lastAssistantContent === restoredAssistantRef.current) return;
+            restoredAssistantRef.current = undefined;
+            dialogueSyncMountRef.current = true;
+        } else
+        // [EM-END: meet-suspend]
         if (!dialogueSyncMountRef.current) { dialogueSyncMountRef.current = true; return; }
         if (isTyping || !lastAssistantContent) return;
         const { rest } = extractObservation(lastAssistantContent, { lenient: observeEnabled, custom: char.dateObserve?.custom });
@@ -681,6 +695,25 @@ addToast('重播对话', 'info');
     stateRef.current = buildCurrentState;
     const charRef = useRef(char);
     charRef.current = char;
+    // [EM-START: meet-suspend]
+    const draftRef = useRef(input);
+    draftRef.current = input;
+    const lastAssistantRef = useRef(lastAssistantContent);
+    lastAssistantRef.current = lastAssistantContent;
+    useEffect(() => {
+        onSnapshot?.(() => ({ state: stateRef.current(), draft: draftRef.current, lastAssistant: lastAssistantRef.current }));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    useEffect(() => {
+        const pending = resume?.pending;
+        if (!pending) return;
+        let alive = true;
+        const done = () => { if (alive) setIsTyping(false); };
+        pending.then(done, done);
+        return () => { alive = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    // [EM-END: meet-suspend]
 
     useEffect(() => {
         // Direct DB save — works during beforeunload when React state updates are useless
