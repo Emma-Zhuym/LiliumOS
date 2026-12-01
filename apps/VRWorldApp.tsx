@@ -1,3 +1,4 @@
+import AnnotationEditSheet from './vrWorld/AnnotationEditSheet'; // [EM: vr-annotation-edit]
 import { LibraryView, NovelPreferenceModal } from './vrWorld/VRLibrary';
 import SettingsView from './vrWorld/VRParticipationSettings';
 import VRDiagnostics from './vrWorld/VRDiagnostics';
@@ -2660,7 +2661,8 @@ const SegBlock: React.FC<{
     seg: { idx: number; text: string }; anns: VRNovelAnnotation[];
     theme: ReaderTheme; fontSize: number; nameOf: (id: string) => string | undefined; highlight?: boolean;
     onAnnotate?: (segIdx: number, targetAnn?: VRNovelAnnotation) => void; peek?: boolean;
-}> = ({ seg, anns, theme, fontSize, nameOf, highlight, onAnnotate, peek }) => (
+    onManage?: (ann: VRNovelAnnotation) => void; // [EM: vr-annotation-edit]
+}> = ({ seg, anns, theme, fontSize, nameOf, highlight, onAnnotate, peek, onManage }) => (
     <div data-seg={seg.idx} className="mb-5 rounded-lg transition-colors" style={highlight ? { background: `${theme.accent}1f`, boxShadow: `0 0 0 2px ${theme.accent}66`, padding: '8px 10px', margin: '0 -10px 20px' } : undefined}>
         <p className="whitespace-pre-wrap" style={{ color: theme.text, fontSize, lineHeight: 1.9, textIndent: '2em' }}>{seg.text}</p>
         {/* 段尾批注入口 */}
@@ -2697,6 +2699,11 @@ const SegBlock: React.FC<{
                             <ArrowBendUpLeft size={10} weight="bold" /> 回应
                         </button>
                     )}
+                    {/* [EM-START: vr-annotation-edit] */}
+                    {onManage && (
+                        <button onClick={() => onManage(a)} aria-label="改或删这条批注" className="ml-1 px-2 py-1 opacity-40 active:opacity-100" style={{ color: theme.sub, fontSize: fontSize - 3 }}>···</button>
+                    )}
+                    {/* [EM-END: vr-annotation-edit] */}
                 </div>
             );
         })}
@@ -2727,6 +2734,7 @@ const ReaderModal: React.FC<{ novel: VRWorldNovel; characters: CharacterProfile[
 
     // 用户批注输入状态
     const [annInput, setAnnInput] = useState<{ segIdx: number; targetAnn?: VRNovelAnnotation } | null>(null);
+    const [managing, setManaging] = useState<VRNovelAnnotation | null>(null); // [EM: vr-annotation-edit]
     const [annText, setAnnText] = useState('');
     const annInputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -2896,9 +2904,11 @@ const ReaderModal: React.FC<{ novel: VRWorldNovel; characters: CharacterProfile[
                     <div className="text-center text-[10px] mb-3" style={{ color: theme.sub }}>—— 上滑加载更早内容 ——</div>
                 )}
                 {renderSegs.map(seg => (
-                    <SegBlock key={seg.idx} seg={seg} anns={annBySeg.get(seg.idx) || []} theme={theme} fontSize={fontSize} nameOf={nameOf} highlight={peek && seg.idx === initialSeg} onAnnotate={handleAnnotate} peek={peek} />
+                    <SegBlock key={seg.idx} seg={seg} anns={annBySeg.get(seg.idx) || []} theme={theme} fontSize={fontSize} nameOf={nameOf} highlight={peek && seg.idx === initialSeg} onAnnotate={handleAnnotate} peek={peek} onManage={setManaging /* [EM: vr-annotation-edit] */} />
                 ))}
             </div>
+
+            <AnnotationEditSheet annotation={managing} authorName={managing ? nameOf(managing.authorId) || managing.authorName : ''} onClose={() => setManaging(null)} onChanged={setAnnotations} />{/* [EM: vr-annotation-edit] */}
 
             {/* 批注输入框 */}
             {annInput && (

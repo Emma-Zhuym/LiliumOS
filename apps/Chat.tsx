@@ -1,6 +1,7 @@
 // [EM-START: standalone-chat-settings]
 import RewriteBubblesSheet from '../components/chat/RewriteBubblesSheet'; // [EM: rewrite-bubbles]
 import { generateRewrite, rewritableSelection } from '../utils/emRewriteBubbles'; // [EM: rewrite-bubbles]
+import EmojiBatchSheet from '../components/chat/EmojiBatchSheet'; // [EM: emoji-batch]
 import EmotionEditSheet from '../components/chat/EmotionEditSheet'; // [EM: emotion-edit]
 import { editBuff, saveInnerState } from '../utils/emEmotionEdit'; // [EM: emotion-edit]
 import ChatSettingsPage, { type ChatSettingsGroup } from '../components/chat/ChatSettingsPage';
@@ -3196,6 +3197,7 @@ const Chat: React.FC = () => {
     };
     // [EM-END: rewrite-bubbles]
 
+    const [emojiBatchOpen, setEmojiBatchOpen] = useState(false); // [EM: emoji-batch]
     const [editingBuff, setEditingBuff] = useState<CharacterBuff | null>(null); // [EM: emotion-edit]
 
     // [EM-START: reply-stop] 停止这一轮回复（本地 / mini / amsg 三条路，见 utils/emReplyStop.ts）
@@ -3736,6 +3738,7 @@ const Chat: React.FC = () => {
                 selectedCategory={selectedCategory}
 
                 onTransfer={() => { if(transferAmt) handleSendText(`[转账]`, 'transfer', { amount: transferAmt, note: transferNote.trim() || undefined, status: 'pending' }); setTransferNote(''); setModalType('none'); }}
+                onOpenEmojiBatch={() => { setModalType('none'); setEmojiBatchOpen(true); }} // [EM: emoji-batch]
                 onImportEmoji={handleImportEmoji}
                 onSaveSettings={saveSettings} onBgUpload={handleBgUpload} onRemoveBg={() => updateCharacter(char.id, { chatBackground: undefined })}
                 onOpenHistoryCleanup={() => { setModalType('none'); setShowHistoryCleanup(true); }} onClearHistory={handleClearHistory} onArchive={handleFullArchive}
@@ -3825,6 +3828,8 @@ const Chat: React.FC = () => {
              {/* [EM-START: rewrite-bubbles] */}
              <RewriteBubblesSheet targets={rewriteTargets} onClose={() => setRewriteTargets([])} generate={generateRewriteFor} accept={acceptRewrite} />
              {/* [EM-END: rewrite-bubbles] */}
+             <EmojiBatchSheet open={emojiBatchOpen} onClose={() => setEmojiBatchOpen(false)} emojis={emojis} categories={categories} activeCategoryId={activeCategory}
+                onChanged={async () => { await loadEmojiData(); markEmojiLibraryChanged(); }} />{/* [EM: emoji-batch] */}
              {/* [EM-START: emotion-edit] */}
              <EmotionEditSheet charId={char.id} buff={editingBuff} onClose={() => setEditingBuff(null)}
                 onSave={(id, patch, inner) => {

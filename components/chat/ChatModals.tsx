@@ -73,6 +73,7 @@ interface ChatModalsProps {
     // Handlers
     onTransfer: () => void;
     onImportEmoji: () => void;
+    onOpenEmojiBatch?: () => void; // [EM: emoji-batch]
     onSaveSettings: () => void;
     onBgUpload: (file: File) => void;
     onRemoveBg: () => void;
@@ -272,7 +273,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     selectedMessage, selectedEmoji, selectedCategory, activeCharacter, messages,
     allHistoryMessages = [],
     contextRangeSnapshot,
-    onTransfer, onImportEmoji, onSaveSettings,
+    onTransfer, onImportEmoji, onOpenEmojiBatch, onSaveSettings,
     onBgUpload, onRemoveBg, onClearHistory, onOpenHistoryCleanup,
     onArchive, onCreatePrompt, onEditPrompt, onSavePrompt, onDeletePrompt,
     onSetHistoryStart, onRestoreAdaptiveContext, onJumpToMessageInChat, onEnterSelectionMode, onReplyMessage, messageFavorited, onToggleMessageFavorite, onSaveImageAsEmoji, onEditEmojiDescription, onEditCategoryIntro, onEditMessageStart, onConfirmEditMessage, onDeleteMessage, onCopyMessage, onDeleteEmoji, onDeleteCategory,
@@ -434,6 +435,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                 <div className="space-y-3">
                     <p className="text-xs text-slate-400">表情将导入到你当前选中的分类。</p>
                     <textarea value={emojiImportText} onChange={e => setEmojiImportText(e.target.value)} placeholder="Name--URL (每行一个)" className="w-full h-40 bg-slate-100 rounded-2xl p-4 resize-none" />
+                    {onOpenEmojiBatch && <button type="button" onClick={onOpenEmojiBatch} className="w-full min-h-[44px] text-sm font-semibold" style={{ background: F.surfaceSunken, color: F.textPrimary, borderRadius: R.button }}>从相册 / ZIP 批量导入、导出、找破图</button>}{/* [EM: emoji-batch] */}
                 </div>
             </Modal>
 
