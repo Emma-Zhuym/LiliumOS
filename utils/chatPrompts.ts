@@ -43,6 +43,7 @@ import { DEEP_TALK_EVENT_KIND, keepInPromptHistory } from './deepTalk'; // [EM: 
 import { getCachedMatterNightIds, getCachedOpenNightId } from './deepTalkDb'; // [EM: deep-talk]
 import { formatRelativeAge } from './groupChat/relativeTime';
 import { isBlobRef } from './blobRef';
+import { normalizeVoiceTags } from './sanitize'; // [EM: voice-nested-subtitle]
 
 // 语音格式指导按当前 TTS 服务商二选一：用 MiniMax 才注入 MiniMax 那套（含 <#秒#> 停顿标记），
 // 用鱼声则注入鱼声版（去掉 MiniMax 专属标记，改用标点 / 省略号控制停顿）。
@@ -978,7 +979,7 @@ ${emSteadyVoiceTail(userProfile.name)}`;
 
         return {
             apiMessages: historySlice.map((m, index) => {
-                let content: any = m.content;
+                let content: any = m.role === 'assistant' && typeof m.content === 'string' ? normalizeVoiceTags(m.content) : m.content; // [EM: voice-nested-subtitle] 写坏的语音格式别在历史里一路示范下去
                 const timeStr = timeAwarenessOn ? `[${ChatPrompts.formatDate(m.timestamp, charTz)}${userSideStamp(m, charTz)}]` : ''; // [EM: chat-user-clock] 她的话另标她当地几点
                 // [EM: ooc] 出戏的话：标明是作者对模型说的，最后一条还要求这一轮出戏回应
                 if (isOocMessage(m)) return { role: m.role, content: oocPromptContent(m, { userName: userProfile.name, timeStr, isLast: index === historySlice.length - 1 }) };

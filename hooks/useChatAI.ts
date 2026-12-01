@@ -19,7 +19,7 @@ import type { DigestResult } from '../utils/memoryPalace';
 // [EM: remove-mcd-luckin] 麦当劳 / 瑞幸点单 2026-10-22 删了（阿萌用不上）
 import { callMcpTool, getMcpUseNativeTools, shouldActivateMcpForTurn, shouldPreferLocalMcpForTurn } from '../utils/mcpClient';
 import { buildMcpOpenAITools, buildMcpRejectedToolsFallbackBody, buildMcpTextFallbackBody, extractTextFakedMcpCalls, formatMcpToolResult, MCP_CHAT_MAX_STALLED_ROUNDS, MCP_CHAT_MAX_TOOL_LOOPS, sanitizeMcpLeadInText, shouldRetryMcpWithoutTools, stripTextFakedMcpCalls, type FakedMcpCall } from '../utils/mcpToolBridge';
-import { buildToolResultMessage, normalizeToolCallsForCompat } from '../utils/toolCallCompat';
+import { buildToolResultMessage, normalizeToolCallsForCompat, toolTurnContinuation } from '../utils/toolCallCompat';
 import { toolCallFingerprint } from '../utils/agenticToolFeedback';
 import { buildChatRequestPayload } from '../utils/chatRequestPayload';
 import { acquireChatReply, isChatReplyActive, subscribeChatReplies } from '../utils/chatReplyLock';
@@ -1821,6 +1821,7 @@ export const useChatAI = ({
                         // 空 content + tool_calls 在 Gemini 兼容层会被判 INVALID_ARGUMENT, 给个占位
                         content: data.choices[0].message.content || '(调用工具中)',
                         tool_calls: toolCalls,
+                        ...toolTurnContinuation(data.choices[0].message), // [EM: tool-reasoning-carry]
                     } as any);
                     let mcpCallsThisRound = 0;
                     let mcpProgressThisRound = false;
@@ -2060,6 +2061,7 @@ export const useChatAI = ({
                             role: 'assistant',
                             content: data.choices[0].message.content || '(调用工具中)',
                             tool_calls: toolCalls,
+                            ...toolTurnContinuation(data.choices[0].message), // [EM: tool-reasoning-carry]
                         },
                     ];
                     for (const tc of intifaceTcs) {

@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { processImage } from '../utils/file';
 import { safeResponseJson } from '../utils/safeApi';
+import { parseSnippet } from '../utils/searchSnippet'; // [EM: safe-snippet]
 import Modal from '../components/os/Modal';
 import { Camera, ImageSquare, GlobeSimple, MagnifyingGlass, Lightning } from '@phosphor-icons/react';
 
@@ -370,8 +371,7 @@ Generate realistic results linking to hypothetical URLs.`;
                                     <h3 className="text-sm font-bold text-blue-600 mb-1.5 leading-snug line-clamp-2 hover:underline">{item.title}</h3>
                                     <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
                                         {item.age && <span className="text-slate-400 mr-1">{item.age} —</span>}
-                                        {/* Use raw HTML description from Brave to keep bolding tags */}
-                                        <span dangerouslySetInnerHTML={{ __html: item.description }} />
+                                        <span>{parseSnippet(item.description).map((seg, i) => seg.bold ? <strong key={i}>{seg.text}</strong> : seg.text)}</span>{/* [EM: safe-snippet] */}
                                     </p>
                                 </div>
                                 {item.thumbnail?.src && (

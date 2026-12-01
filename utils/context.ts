@@ -2,6 +2,7 @@
 import { CharacterProfile, UserProfile, DailySchedule, MountedWorldbook } from '../types';
 import { normalizeUserImpression } from './impression';
 import { isScheduleFeatureOn } from './scheduleFeature';
+import { stripMemoryDates } from './emMemoryDates'; // [EM: meet-no-dates]
 import { buildScheduleInjection as buildScheduleInjectionText } from './scheduleInjection';
 import { TIME_FRAMING_CONVERSATIONAL } from './timeFramingNote';
 import { resolveCharTimeZone, nowInTimeZone, tzAwarenessNote, interactionGapNote } from './timezone';
@@ -126,6 +127,8 @@ export const ContextBuilder = {
             conversational?: boolean;
             /** Recent messages used to activate keyword-based worldbook entries. */
             worldbookMessages?: WorldbookScanMessage[];
+            /** [EM: meet-no-dates] 见面关掉时间感知：记忆里的现实日期也不带 */
+            omitMemoryDates?: boolean;
         },
         layout?: {
             /**
@@ -227,7 +230,7 @@ export const ContextBuilder = {
         if (char.refinedMemories && Object.keys(char.refinedMemories).length > 0) {
             memoryContent += `**长期核心记忆 (Key Memories)**:\n`;
             Object.entries(char.refinedMemories).sort().forEach(([date, summary]) => { 
-                memoryContent += `- [${date}]: ${summary}\n`; 
+                memoryContent += timeOptions?.omitMemoryDates ? `- ${summary}\n` : `- [${date}]: ${summary}\n`; // [EM: meet-no-dates]
             });
         }
 
@@ -257,9 +260,9 @@ export const ContextBuilder = {
                 });
                 
                 if (logs.length > 0) {
-                    details += `\n> 详细回忆 [${monthKey}]:\n`;
+                    details += timeOptions?.omitMemoryDates ? `\n> 详细回忆:\n` : `\n> 详细回忆 [${monthKey}]:\n`; // [EM: meet-no-dates]
                     logs.forEach(m => {
-                        details += `  - ${m.date} (${m.mood || 'rec'}): ${m.summary}\n`;
+                        details += timeOptions?.omitMemoryDates ? `  - (${m.mood || 'rec'}): ${m.summary}\n` : `  - ${m.date} (${m.mood || 'rec'}): ${m.summary}\n`; // [EM: meet-no-dates]
                     });
                 }
             });
@@ -282,7 +285,8 @@ export const ContextBuilder = {
         // 表现为"宫殿已关、后台无召回，角色却还在精准复述记忆"。与下方 Buff 注入同理。
         // deferVolatile：召回结果每轮都变 → 移交 buildVolatileCoreState。
         if (!layout?.deferVolatile && includeDetailedMemories && char.memoryPalaceEnabled) {
-            const mpContext = char.memoryPalaceInjection || memoryPalaceContext;
+            const rawMpContext = char.memoryPalaceInjection || memoryPalaceContext;
+            const mpContext = rawMpContext && timeOptions?.omitMemoryDates ? stripMemoryDates(rawMpContext) : rawMpContext; // [EM: meet-no-dates]
             if (mpContext && mpContext.trim()) {
                 context += `${mpContext}\n\n`;
             }

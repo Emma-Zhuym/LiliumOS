@@ -68,3 +68,13 @@ export function buildToolResultMessage(toolCall: ToolCallLike, content: string):
         content,
     };
 }
+
+/**
+ * [EM: tool-reasoning-carry] 工具循环把上一轮 assistant 塞回请求时，要原样带回它的思考过程。
+ * 不带的话 DeepSeek 思考模式可能 400，Kimi / GLM 看不到自己上一轮的打算，查完又去查一样的。
+ * 只有后端自己给过这个字段才带，不会让不认识它的后端报错（思路参考上游 ae204278）。
+ */
+export function toolTurnContinuation(message: any): { reasoning_content?: string } {
+    const reasoning = message?.reasoning_content;
+    return typeof reasoning === 'string' && reasoning ? { reasoning_content: reasoning } : {};
+}

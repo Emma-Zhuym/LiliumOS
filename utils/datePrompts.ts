@@ -730,6 +730,7 @@ export const DatePrompts = {
         // 语境框定说的是「对方还在跟你说话」，跟这里的框定正好相反（见下面的 peekInstructions）。
         const baseContext = ContextBuilder.buildCoreContext(char, userProfile, false, undefined, undefined, {
             skipTimeAwareness: !isDateTimeAwarenessOn(char),
+            omitMemoryDates: !isDateTimeAwarenessOn(char), // [EM: meet-no-dates]
             worldbookMessages: apiMessages,
         });
 
@@ -760,7 +761,7 @@ ${dateTimeOn ? `当前时间: ${timeStr}\n时间上下文: ${gapHint}\n` : ''}
 
 ### 逻辑检查
 1. **上下文连贯性**: ${continuityRule}
-2. **状态一致性**: ${gapHint.includes('天') ? '如果间隔了很多天，可能在发呆、忙碌或者有点落寞。' : '根据最近的聊天内容和情绪来决定当前状态。如果刚聊完，角色的状态应该与聊天内容相呼应。'}
+2. **状态一致性**: ${!dateTimeOn ? '根据最近记录里的剧情、场景和情绪来决定当前状态，和上一幕自然接上。' : gapHint.includes('天') ? '如果间隔了很多天，可能在发呆、忙碌或者有点落寞。' : '根据最近的聊天内容和情绪来决定当前状态。如果刚聊完，角色的状态应该与聊天内容相呼应。'}
 3. **描写风格**: ${peekHint}。${isObserveOn(char) ? '先按下方「观测协议」输出观测块，再开始描写内容（描写本身不要加任何前缀）。' : '不要输出任何前缀，直接输出描写内容。'}
 ${extraBlock ? `\n${extraBlock}` : ''}${isObserveOn(char) ? `\n${buildObserveBlock(char)}` : ''}`;
 
@@ -806,6 +807,7 @@ ${extraBlock ? `\n${extraBlock}` : ''}${isObserveOn(char) ? `\n${buildObserveBlo
         const intimate = meetIntimateState(char, allMsgs); // [EM: meet-longform] reroll 的 allMsgs 已裁到触发那条为止，段号不会算上被换掉的那段
         const systemPrompt = ContextBuilder.buildCoreContext(char, userProfile, true, undefined, undefined, {
             skipTimeAwareness: !isDateTimeAwarenessOn(char),
+            omitMemoryDates: !isDateTimeAwarenessOn(char), // [EM: meet-no-dates]
             conversational: true,
             worldbookMessages: worldbookScan,
         })
