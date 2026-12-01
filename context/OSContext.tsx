@@ -193,7 +193,7 @@ const markImportInProgress = (phase: string, source?: string, update: ImportProg
     let startedAt = Date.now();
     let existingSource = source || null;
 
-    if (phase === 'parsing') {
+    if (!_importStartedAt) { // [EM: import-marker-after-write] 开始记的第一下可能已经是写库阶段
       _importStartedAt = startedAt;
       _importSource = existingSource;
     } else {
@@ -3182,6 +3182,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
 
           // Update last backup time
+          markBackupDone(); // [EM: backup-done-after-upload]
           updateCloudBackupConfig({ lastBackupTime: Date.now(), lastBackupSize: blob.size });
 
           // Cleanup old backups (keep latest 5)
@@ -4938,8 +4939,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           );
 
           setSysOperation({ status: 'idle', message: '', progress: 100 });
-          // 备份成功 → 推进「该备份啦」提醒的计时（本地导出 / 云备份都走这里，一处覆盖两条路径）
-          markBackupDone();
+          // [EM: backup-done-after-upload] 打包好不等于备份好：云端上传成功 / 本地文件存好了，由调用方各自 markBackupDone
           if (malformedImageCount > 0) {
               console.warn(`[Backup] 备份已完成，已从导出副本跳过 ${malformedImageCount} 处损坏图片`, malformedImageDiagnostics);
               addToast(`备份已生成，已跳过 ${malformedImageCount} 处无法恢复的损坏图片；其他数据已正常保存`, 'info');
@@ -4963,6 +4963,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           : fileOrJson.size;
       const restoredAssetFiles = new Set<string>();
       let totalAssetFiles = 0;
+      let databaseTouched = false; // [EM: import-marker-after-write]
       let lastProgress = 0;
       let lastCurrent = '解析备份文件';
       let lastCurrentFile: string | undefined;
@@ -4998,7 +4999,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (update.currentFile !== undefined) lastCurrentFile = update.currentFile;
           if (update.currentFileSize !== undefined) lastCurrentFileSize = update.currentFileSize;
           lastProgress = Math.max(lastProgress, Math.min(99, Math.max(0, progress)));
-          markImportInProgress(phase, sourceName, {
+          // [EM: import-marker-after-write] 解析 / 校验阶段没动过数据，失败或被杀都不该提示「只恢复了一半」
+          if (databaseTouched) markImportInProgress(phase, sourceName, {
               sourceSize,
               assetDone: restoredAssetFiles.size,
               assetTotal: totalAssetFiles || undefined,
@@ -5208,6 +5210,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               );
           }
 
+          databaseTouched = true; // [EM: import-marker-after-write] 从这里开始才真的改数据
           showImportProgress('database', '正在写入数据库...', 50, { current: '准备写入数据库', currentFile: '' });
           await DB.importFullData(data, {
               allowBackendConnection,
@@ -5604,7 +5607,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           console.error("Import Error:", e);
           setSysOperation({ status: 'idle', message: '', progress: 0 });
           const msg = e instanceof SyntaxError ? 'JSON 格式错误' : (e.message || '未知错误');
-          markImportInProgress('error', sourceName, {
+          if (databaseTouched) markImportInProgress('error', sourceName, { // [EM: import-marker-after-write]
               sourceSize,
               current: lastCurrent,
               currentFile: lastCurrentFile,
@@ -5680,7 +5683,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   useAutoCloudBackup({
     config: cloudBackupConfig,
     exportTextBackup: () => exportSystem('text_only', { silent: true, includeBackendConnection: true }),
-    onSuccess: ({ at, size }) => updateCloudBackupConfig({ lastBackupTime: at, lastBackupSize: size }),
+    onSuccess: ({ at, size }) => {
+      markBackupDone(at); // [EM: backup-done-after-upload]
+      updateCloudBackupConfig({ lastBackupTime: at, lastBackupSize: size });
+    },
     isBusy: () => sysOperation.status === 'processing',
     notify: (message) => addToast(message, 'info'),
   });

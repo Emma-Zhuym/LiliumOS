@@ -11,6 +11,7 @@ import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { extractContent, safeResponseJson } from '../utils/safeApi';
 import { extractModelIds, normalizeModelIds } from '../utils/modelList';
+import { markBackupDone } from '../utils/backupReminder'; // [EM: backup-done-after-upload]
 import { EXPORT_CHUNK_SIZE, sliceRanges } from '../utils/backupExport';
 import { bucketRetryCount, trackEvent } from '../utils/analytics';
 import Modal from '../components/os/Modal';
@@ -1156,6 +1157,7 @@ const Settings: React.FC = () => {
                   await Filesystem.rename({ from: tempName, to: fileName, directory: Directory.Cache });
                   const uriResult = await Filesystem.getUri({ directory: Directory.Cache, path: fileName });
                   await Share.share({ title: `Sully Backup`, files: [uriResult.uri] });
+                  markBackupDone(); // [EM: backup-done-after-upload]
               } catch (e) {
                   console.error("Native write failed", e);
                   // 尽力清掉写了一半的残片，别留下损坏文件。
@@ -1181,6 +1183,7 @@ const Settings: React.FC = () => {
               document.body.appendChild(a);
               a.click();
               document.body.removeChild(a);
+              markBackupDone(); // [EM: backup-done-after-upload] 网页存没存下来查不到，文件已交给浏览器就算
           }
       } catch (e: any) {
           // 只报导出档位，错误文案是动态串不能进属性
