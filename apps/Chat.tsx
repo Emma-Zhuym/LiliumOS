@@ -1,10 +1,14 @@
 // [EM-START: standalone-chat-settings]
+import RewriteBubblesSheet from '../components/chat/RewriteBubblesSheet'; // [EM: rewrite-bubbles]
+import { generateRewrite, rewritableSelection } from '../utils/emRewriteBubbles'; // [EM: rewrite-bubbles]
+import EmotionEditSheet from '../components/chat/EmotionEditSheet'; // [EM: emotion-edit]
+import { editBuff, saveInnerState } from '../utils/emEmotionEdit'; // [EM: emotion-edit]
 import ChatSettingsPage, { type ChatSettingsGroup } from '../components/chat/ChatSettingsPage';
 import { useContactRemark } from '../utils/contactRemarks';
 import { characterLaunch } from '../utils/characterLaunch';
 // [EM-END: standalone-chat-settings]
 import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal';
-import { AppID } from '../types';
+import { CharacterBuff, AppID } from '../types';
 import React, { useState, useEffect, useRef, useLayoutEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useOS } from '../context/OSContext';
@@ -3160,6 +3164,40 @@ const Chat: React.FC = () => {
     };
     // [EM-END: multi-select-favorite]
 
+    // [EM-START: rewrite-bubbles] 选中最近一轮里的几句，让 TA 换个说法；预览满意了才写库
+    const [rewriteTargets, setRewriteTargets] = useState<Message[]>([]);
+    const rewriteSelectable = useMemo(
+        () => (char && selectionMode ? rewritableSelection(messages.filter(m => m.charId === char.id), selectedMsgIds) : []),
+        [char, selectionMode, messages, selectedMsgIds],
+    );
+    const generateRewriteFor = (wish: string, signal: AbortSignal) => generateRewrite({
+        settings: {
+            char, userProfile, groups, emojis: aiVisibleEmojis, categories: visibleCategories, realtimeConfig,
+            translationConfig: translationEnabled
+                ? { enabled: true, sourceLang: translateSourceLang, targetLang: translateTargetLang }
+                : undefined,
+            recallEntryPoint: 'chat_app', visionApiConfig: apiConfig.visionApi,
+        },
+        api: resolveCharacterApiConfig(char, apiConfig, apiPresets).apiConfig,
+        messages: messages.filter(m => m.charId === char.id), targets: rewriteTargets, wish, signal,
+    });
+    const acceptRewrite = async (texts: string[]) => {
+        const ids = rewriteTargets.map(m => m.id);
+        const current = new Map((await DB.getRecentMessagesByCharId(char.id, 200)).map(m => [m.id, m]));
+        if (rewriteTargets.some(m => current.get(m.id)?.content !== m.content)) throw new Error('这几句已经变了，重新选一下');
+        for (const [i, id] of ids.entries()) await DB.updateMessage(id, texts[i]);
+        discardVoiceForMessages(ids);
+        markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
+        setMessages(prev => prev.map(m => { const i = ids.indexOf(m.id); return i >= 0 ? { ...m, content: texts[i] } : m; }));
+        setSelectionMode(false);
+        setSelectedMsgIds(new Set());
+        setSelectedThinkingMsgIds(new Set());
+        addToast(`换好了 ${ids.length} 句`, 'success');
+    };
+    // [EM-END: rewrite-bubbles]
+
+    const [editingBuff, setEditingBuff] = useState<CharacterBuff | null>(null); // [EM: emotion-edit]
+
     // [EM-START: reply-stop] 停止这一轮回复（本地 / mini / amsg 三条路，见 utils/emReplyStop.ts）
     const handleStopReply = () => {
         if (!char) return;
@@ -3784,6 +3822,19 @@ const Chat: React.FC = () => {
                 }}
              />
 
+             {/* [EM-START: rewrite-bubbles] */}
+             <RewriteBubblesSheet targets={rewriteTargets} onClose={() => setRewriteTargets([])} generate={generateRewriteFor} accept={acceptRewrite} />
+             {/* [EM-END: rewrite-bubbles] */}
+             {/* [EM-START: emotion-edit] */}
+             <EmotionEditSheet charId={char.id} buff={editingBuff} onClose={() => setEditingBuff(null)}
+                onSave={(id, patch, inner) => {
+                    updateCharacter(char.id, prev => editBuff(prev, id, patch));
+                    if (inner !== null) saveInnerState(char.id, inner);
+                    addToast('TA 的情绪改好了', 'success');
+                }}
+                onDelete={id => updateCharacter(char.id, prev => editBuff(prev, id, null))} />
+             {/* [EM-END: emotion-edit] */}
+
              {/* 小剧场播放器：窥视某个日程时段的角色行为演出 */}
              {theaterSlotIdx !== null && scheduleData && createPortal(
                 <TheaterPlayer
@@ -3823,6 +3874,7 @@ const Chat: React.FC = () => {
                     icon: <DotsThree className="h-5 w-5" weight="bold" />,
                     onClick: () => { setShowPanel('none'); setChatSettingsOpen(true); },
                 }}
+                onEditBuff={setEditingBuff} // [EM: emotion-edit]
                 onDeleteBuff={(buffId) => {
                     const currentBuffs = char.activeBuffs || [];
                     const newBuffs = currentBuffs.filter(b => b.id !== buffId);
@@ -4249,6 +4301,7 @@ const Chat: React.FC = () => {
                     suggestionEmojis={suggestionEmojis}
                     onDeleteSelected={handleBatchDelete}
                     onForwardSelected={handleForwardSelected}
+                    onRewriteSelected={rewriteSelectable.length > 0 && !isTyping ? () => setRewriteTargets(rewriteSelectable) : undefined} // [EM: rewrite-bubbles]
                     onFavoriteSelected={handleFavoriteSelected} favoriteSelectedCount={favoriteSelectableCount} // [EM: multi-select-favorite]
                     onStopReply={handleStopReply} canStopReply={isTyping || instantChatPending} // [EM: reply-stop]
                     selectedCount={selectedMsgIds.size + Array.from(selectedThinkingMsgIds).filter(id => !selectedMsgIds.has(id)).length}

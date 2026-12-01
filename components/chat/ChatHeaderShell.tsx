@@ -47,6 +47,7 @@ interface ChatHeaderShellProps {
     onAvatarClick?: () => void; // [EM: chat-avatar-settings]
     displayName?: string; // [EM: private-contact-remark]
     onDeleteBuff?: (buffId: string) => void;
+    onEditBuff?: (buff: CharacterBuff) => void; // [EM: emotion-edit] 给了就长按改，不给照旧问删不删
     /** 隐藏顶栏情绪 buff 栏（Appearance 里的「显示情绪栏」开关）。 */
     hideBuffs?: boolean;
     headerStyle?: 'default' | 'minimal' | 'gradient' | 'wechat' | 'telegram' | 'discord' | 'pixel';
@@ -98,6 +99,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     displayName,
     onAvatarClick,
     onDeleteBuff,
+    onEditBuff, // [EM: emotion-edit]
     statusText,
     extraAction,
     triggerIcon = 'lightning',
@@ -135,8 +137,9 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     const handleLongPressStart = (buff: CharacterBuff) => {
         longPressTimerRef.current = setTimeout(() => {
             longPressTimerRef.current = null;
-            setConfirmDeleteBuff(buff);
+            if (onEditBuff) onEditBuff(buff); else setConfirmDeleteBuff(buff); // [EM: emotion-edit]
             setOpenBuff(null);
+            setIsBuffListExpanded(false);
         }, 600);
     };
 

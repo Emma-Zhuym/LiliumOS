@@ -35,6 +35,7 @@ interface ChatInputAreaProps {
     onDeleteSelected: () => void;
     onForwardSelected?: () => void;
     onFavoriteSelected?: () => void; // [EM: multi-select-favorite]
+    onRewriteSelected?: () => void; // [EM: rewrite-bubbles] 选的都是最近一轮 TA 说的话才给
     onStopReply?: () => void; // [EM: reply-stop]
     canStopReply?: boolean; // [EM: reply-stop] 本机在生成，或还欠着一条云端回复
     favoriteSelectedCount?: number; // [EM: multi-select-favorite]
@@ -92,7 +93,7 @@ interface ChatInputAreaProps {
 
 const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     input, setInput, isTyping, selectionMode,
-    showPanel, setShowPanel, onSend, onDeleteSelected, onForwardSelected, onFavoriteSelected, favoriteSelectedCount = 0, onStopReply, canStopReply = false, selectedCount, // [EM: multi-select-favorite] [EM: reply-stop]
+    showPanel, setShowPanel, onSend, onDeleteSelected, onForwardSelected, onFavoriteSelected, onRewriteSelected, favoriteSelectedCount = 0, onStopReply, canStopReply = false, selectedCount, // [EM: multi-select-favorite] [EM: reply-stop]
     sendButtonGenerates = true, enterToSend = true, onGenerate, // [EM: permanent-composer-generation]
     autoReplyEnabled = false, autoReplySeconds = null, onCancelAutoReply, onInputFocusChange, onAuxiliaryPanelChange,
     emojis, characters = [], activeCharacterId = '', onCharSelect = () => {},
@@ -581,6 +582,15 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                         </button>
                     )}
                     {/* [EM-END: multi-select-favorite] */}
+                    {/* [EM-START: rewrite-bubbles] */}
+                    {onRewriteSelected && (
+                        <button type="button" onClick={onRewriteSelected} className="flex-1 min-w-0 py-3 font-bold active:scale-95 transition-transform flex items-center justify-center gap-2"
+                            style={{ background: HUE.blue.tint, color: HUE.blue.ink, borderRadius: R.button }}>
+                            <ArrowsClockwise className="w-5 h-5" weight="bold" />
+                            重写
+                        </button>
+                    )}
+                    {/* [EM-END: rewrite-bubbles] */}
                     {onForwardSelected && (
                         <button
                             onClick={() => { onForwardSelected?.(); trackEvent('转发选中的消息'); }}

@@ -718,7 +718,7 @@ export const useChatAI = ({
             if (detail?.charId !== charIdAtMount) return;
             if (typeof detail?.innerState === 'string' && detail.innerState.trim()) {
                 setEvolvedNarrative(detail.innerState.trim());
-            }
+            } else if (detail?.edited) setEvolvedNarrative(''); // [EM: emotion-edit] 她把心声删了
         };
         window.addEventListener('emotion-innerstate-updated', innerStateHandler);
 
