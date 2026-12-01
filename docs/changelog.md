@@ -44,7 +44,7 @@
 - 删掉没用的依赖：`pg`、`@neondatabase/serverless`、`@netlify/blobs`、`@netlify/functions`、`qrcode`（含类型包）、`buttplug`（Intiface 用自己写的客户端）；阿萌不打包安卓，`@capacitor/android`、`@capacitor/keyboard` 也去掉
 - 删掉约 100 个没人用的函数、常量和类型
 - 自检锚点 518 → 517（`launcherPagination` 那条随文件一起去掉）；在用的功能没有变化
-- 没动：旧编曲面板 3 个文件、旧手账 3 个文件，等阿萌定
+- 旧编曲面板 3 个文件（写歌现在交给 MiniMax / ACE-Step 整首生成）、旧手账页面 3 个文件（已有新版页面）阿萌点头后也删了，连同只为它们服务的 14 个手账函数和样式
 
 ### 2026-12-01 · 存储页：旧图缩略图、聊天图试压、记忆拆开数
 **操作**：Claude（小帕）

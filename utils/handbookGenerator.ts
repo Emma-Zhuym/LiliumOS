@@ -296,27 +296,6 @@ function nudgeAwayFromOccupied(
     });
 }
 
-/** 工具: placements + fragments → 下一轮可以用的 occupied hints */
-export function placementsToHints(
-    placements: PlacedPiece[],
-    fragments: HandbookFragment[],
-    author: string,
-): PlacementHint[] {
-    return placements.map((pl, i) => {
-        const text = fragments[i]?.text ?? '';
-        const role = (pl.role === 'corner' || pl.role === 'margin') ? pl.role : 'main';
-        return {
-            pageNumber: pl.pageNumber,
-            xPct: pl.xPct,
-            yPct: pl.yPct,
-            widthPct: pl.widthPct,
-            estHeightPct: estHeightPctFromChars(text.length, pl.widthPct, PAGE_H_DEFAULT, role),
-            author,
-            textPreview: text.length > 30 ? text.slice(0, 30) + '…' : text,
-        };
-    });
-}
-
 /** 工具: placedPieces[] → HandbookLayout[] (按 pageNumber 分组) */
 export function placedPiecesToLayouts(pieces: PlacedPiece[]): HandbookLayout[] {
     const byPage: Record<number, LayoutPlacement[]> = {};
@@ -749,21 +728,6 @@ export function getLocalDateStr(d: Date = new Date()): string {
 }
 
 // ─── 探测:统计 user 今天和指定角色们一共说了多少话 ────
-export async function countUserMsgsToday(
-    charIds: string[],
-    date: string,
-): Promise<number> {
-    if (charIds.length === 0) return 0;
-    const { start, end } = dayRange(date);
-    let total = 0;
-    for (const id of charIds) {
-        try {
-            const all = await DB.getMessagesByCharId(id, true);
-            total += all.filter(m => m.timestamp >= start && m.timestamp < end && m.role === 'user').length;
-        } catch {}
-    }
-    return total;
-}
 
 // ─── 探测：今天哪些角色和 user 有过对话 ───────────────────
 export async function findCharactersWithChatToday(
@@ -802,45 +766,6 @@ export interface FragmentBudgetPlan {
     total: number;
     /** debug 用: 计算依据 */
     rationale: string;
-}
-
-export function planFragmentBudget(
-    totalUserMsgsToday: number,
-    selectedDiaryCharIds: string[],
-    selectedLifeChars: CharacterProfile[],
-): FragmentBudgetPlan {
-    const TOTAL = 14;   // 2 页 × 7 片左右
-
-    // user 份额: 没说话就 0;1~5 句给 4 片;6~15 句给 6 片;16~30 给 7 片;>30 给 8 片
-    let userBudget: number;
-    if (selectedDiaryCharIds.length === 0 || totalUserMsgsToday === 0) userBudget = 0;
-    else if (totalUserMsgsToday < 6)  userBudget = 4;
-    else if (totalUserMsgsToday < 16) userBudget = 6;
-    else if (totalUserMsgsToday < 31) userBudget = 7;
-    else                              userBudget = 8;
-
-    // 角色份额 = 剩下的均摊
-    const charPool = Math.max(0, TOTAL - userBudget);
-    const numChars = selectedLifeChars.length;
-    const perChar: Record<string, number> = {};
-    if (numChars > 0 && charPool > 0) {
-        // 平均每角色 ≥ 2 (太少没意思)、≤ 5 (单人不要霸屏)
-        let basePerChar = Math.max(2, Math.min(5, Math.floor(charPool / numChars)));
-        // 如果 basePerChar × numChars 超 charPool 太多, 缩到 charPool / numChars 向上取整
-        if (basePerChar * numChars > charPool + 2) {
-            basePerChar = Math.max(2, Math.ceil(charPool / numChars));
-        }
-        for (const c of selectedLifeChars) perChar[c.id] = basePerChar;
-    } else if (numChars > 0 && charPool === 0) {
-        // user 抢光了, 角色每人就给 2 片象征性陪一笔
-        for (const c of selectedLifeChars) perChar[c.id] = 2;
-    }
-
-    const total = userBudget + Object.values(perChar).reduce((a, b) => a + b, 0);
-    const rationale =
-        `userMsgs=${totalUserMsgsToday}, chars=${numChars}; ` +
-        `userBudget=${userBudget}, perChar=${Object.values(perChar)[0] ?? 0}, total=${total}`;
-    return { userBudget, perChar, total, rationale };
 }
 
 // ═══════════════════════════════════════════════════════════════════

@@ -72,25 +72,6 @@ export const BowSticker: React.FC<{ size?: number; color?: string }> = ({
     </svg>
 );
 
-export const PaperClip: React.FC<{ size?: number; color?: string; rotate?: number }> = ({
-    size = 28, color = '#c8d2dc', rotate = -30,
-}) => (
-    <svg
-        viewBox="0 0 24 32"
-        width={size * 24 / 32}
-        height={size}
-        style={{ transform: `rotate(${rotate}deg)` }}
-    >
-        <path
-            d="M 8 4 Q 4 4 4 8 L 4 26 Q 4 30 8 30 Q 12 30 12 26 L 12 8 Q 12 6 14 6 Q 16 6 16 8 L 16 24 Q 16 24 17 24 L 17 8 Q 17 5 14 5 Q 11 5 11 8 L 11 26 Q 11 29 8 29 Q 5 29 5 26 L 5 8 Q 5 5 8 5 Q 11 5 11 5"
-            fill="none"
-            stroke={color}
-            strokeWidth="1.4"
-            strokeLinecap="round"
-        />
-    </svg>
-);
-
 export const SparkleDot: React.FC<{ size?: number; color?: string }> = ({
     size = 14, color = PAPER_TONES.accentLemon,
 }) => (
@@ -123,22 +104,6 @@ export const Cloud: React.FC<{ size?: number; color?: string }> = ({
         <ellipse cx="10" cy="16" rx="9" ry="7" fill={color} />
         <ellipse cx="22" cy="12" rx="11" ry="9" fill={color} />
         <ellipse cx="32" cy="16" rx="7" ry="6" fill={color} />
-    </svg>
-);
-
-export const TicketStub: React.FC<{ size?: number; color?: string; label?: string }> = ({
-    size = 36, color = PAPER_TONES.accentLemon, label = 'TICKET',
-}) => (
-    <svg viewBox="0 0 60 24" width={size} height={size * 24 / 60}>
-        <path
-            d="M 4 4 L 56 4 L 56 8 a 2 2 0 0 1 0 4 L 56 16 a 2 2 0 0 1 0 4 L 56 20 L 4 20 L 4 16 a 2 2 0 0 0 0 -4 L 4 8 a 2 2 0 0 0 0 -4 Z"
-            fill={color}
-            stroke="rgba(0,0,0,0.1)"
-            strokeWidth="0.5"
-        />
-        <text x="30" y="15.5" textAnchor="middle" fill="rgba(0,0,0,0.4)" fontSize="6" fontWeight="bold">
-            {label}
-        </text>
     </svg>
 );
 
@@ -249,70 +214,4 @@ export const KAWAII_INTERJECTIONS = [
     'ʕ•ᴥ•ʔ', '★ ★ ★', '♡ ♡', '...', '?',
 ];
 
-// 在容器边缘自由散布"碎片填充"层（对话气泡 + 小贴纸 + 回形针）
-// 用在 day view 里让 page 之间不空荡
-export const ScatterFillers: React.FC<{
-    seed: string;
-    count?: number;
-}> = ({ seed, count = 4 }) => {
-    const items: React.ReactNode[] = [];
-    const colors = [
-        PAPER_TONES.accentRose, PAPER_TONES.accentBlue, PAPER_TONES.accentMint,
-        PAPER_TONES.accentLemon, PAPER_TONES.accentLavender,
-    ];
-    for (let i = 0; i < count; i++) {
-        const top = seedFloat(seed, i * 11 + 1) * 100;
-        const isLeft = i % 2 === 0;
-        const left = isLeft ? -2 + seedFloat(seed, i * 11 + 2) * 6 : 88 + seedFloat(seed, i * 11 + 2) * 8;
-        const rotate = (seedFloat(seed, i * 11 + 3) - 0.5) * 30;
-        const kind = Math.floor(seedFloat(seed, i * 11 + 4) * 4);
-
-        let node: React.ReactNode;
-        if (kind === 0) {
-            const txt = KAWAII_INTERJECTIONS[Math.floor(seedFloat(seed, i * 11 + 5) * KAWAII_INTERJECTIONS.length)];
-            const color = colors[Math.floor(seedFloat(seed, i * 11 + 6) * colors.length)];
-            node = <DialogueBubble text={txt} color={color} direction={isLeft ? 'left' : 'right'} />;
-        } else if (kind === 1) {
-            node = <HeartSticker size={18} />;
-        } else if (kind === 2) {
-            node = <StarSticker size={16} />;
-        } else {
-            node = <SparkleDot size={12} />;
-        }
-
-        items.push(
-            <div
-                key={i}
-                style={{
-                    position: 'absolute',
-                    top: `${top}%`,
-                    left: `${left}%`,
-                    transform: `rotate(${rotate}deg)`,
-                    pointerEvents: 'none',
-                }}
-            >
-                {node}
-            </div>
-        );
-    }
-    return <>{items}</>;
-};
-
 // ─── 蕾丝边（页眉 / 页脚装饰）───────────────────────
-export const LaceEdge: React.FC<{ color?: string; flip?: boolean }> = ({
-    color = '#fbb8c8', flip = false,
-}) => (
-    <svg
-        viewBox="0 0 100 8"
-        preserveAspectRatio="none"
-        className="w-full"
-        style={{ height: 8, transform: flip ? 'scaleY(-1)' : undefined }}
-        aria-hidden
-    >
-        <path
-            d="M 0 0 Q 5 8 10 0 Q 15 8 20 0 Q 25 8 30 0 Q 35 8 40 0 Q 45 8 50 0 Q 55 8 60 0 Q 65 8 70 0 Q 75 8 80 0 Q 85 8 90 0 Q 95 8 100 0 L 100 8 L 0 8 Z"
-            fill={color}
-            opacity="0.55"
-        />
-    </svg>
-);

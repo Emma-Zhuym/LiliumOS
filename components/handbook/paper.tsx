@@ -71,10 +71,6 @@ export const MONO_STACK: React.CSSProperties = {
 };
 
 // ─── 全息 / 渐变 helper（封面、丝带、shimmer 用）─────
-export const HOLO_GRADIENT =
-    'linear-gradient(135deg, #ffe2ec 0%, #e2eaff 25%, #e2fff0 50%, #fff8d6 75%, #ffe2ec 100%)';
-export const HOLO_GRADIENT_SOFT =
-    'linear-gradient(135deg, rgba(255,226,236,0.6) 0%, rgba(226,234,255,0.6) 50%, rgba(255,248,214,0.6) 100%)';
 
 // ─── 纸张图案（每页背景）─────────────────────────────
 export type PaperKind = 'plain' | 'lined' | 'grid' | 'dot' | 'cream' | 'mint' | 'rose' | 'sky' | 'sage';
@@ -214,17 +210,6 @@ export const WashiTape: React.FC<{
 };
 
 // ─── 纸的边缘阴影 ─────────────────────────────────────
-export const PAPER_SHADOW: React.CSSProperties = {
-    boxShadow: '0 1px 3px rgba(122,90,114,0.1), 0 8px 18px -8px rgba(122,90,114,0.18), 0 0 0 1px rgba(220,199,213,0.4) inset',
-};
-
-// 拍立得相片白边 + 阴影（character_life 用）
-export const POLAROID_SHADOW: React.CSSProperties = {
-    boxShadow: '0 2px 4px rgba(122,90,114,0.12), 0 10px 20px -8px rgba(122,90,114,0.2)',
-    background: '#ffffff',
-    padding: '10px 10px 36px 10px', // 底边更宽留笔记位
-    borderRadius: 4,
-};
 
 // ─── 倾斜种子 ────────────────────────────────────────
 export const TILT_ANGLES = [-2.4, -1.2, 0.6, 1.8, -1.6, 1.2, -0.4, 2.0];
@@ -264,10 +249,6 @@ export function seedCentered(seed: string, salt: number, range: number): number 
 export const dayOfWeekZh = (date: string): string => {
     const d = new Date(date.replace(/-/g, '/'));
     return ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
-};
-export const dayOfWeekEn = (date: string): string => {
-    const d = new Date(date.replace(/-/g, '/'));
-    return ['SUN','MON','TUE','WED','THU','FRI','SAT'][d.getDay()];
 };
 export const monthEn = (date: string): string => {
     const d = new Date(date.replace(/-/g, '/'));

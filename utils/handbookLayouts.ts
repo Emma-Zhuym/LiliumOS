@@ -281,8 +281,6 @@ export const LAYOUT_TEMPLATES: Record<string, LayoutTemplate> = {
     'todo-focus': TODO_FOCUS,
 };
 
-export const TEMPLATE_IDS = Object.keys(LAYOUT_TEMPLATES);
-
 /**
  * 按当日条件选模板。
  *
@@ -307,6 +305,3 @@ export function pickTemplate(opts: {
     return PLAN_DAY;
 }
 
-export function getTemplate(id: string): LayoutTemplate | null {
-    return LAYOUT_TEMPLATES[id] || null;
-}
