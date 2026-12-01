@@ -37,6 +37,9 @@ import {
     getRangeSelectionHint,
 } from '../utils/memoryPalace/rangeSelection';
 import { trackEvent } from '../utils/analytics';
+import MemoryDateFields from '../components/memoryPalace/MemoryDateFields'; // [EM: memory-date-edit]
+import { EMPTY_DATE_DRAFT, hasDateInput, updateMemoryDates, withDate, type DateDraft } from '../utils/memoryPalace/memoryDateEdit'; // [EM: memory-date-edit]
+import { F, HUE, R } from '../utils/clayTokens'; // [EM: memory-date-edit]
 import { shareOrDownloadFile } from '../utils/shareExport';
 import {
     EXTERNAL_MEMORY_MAX_CHARS,
@@ -670,6 +673,7 @@ export default function MemoryPalaceApp() {
     const [showCharPicker, setShowCharPicker] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [selectMode, setSelectMode] = useState(false);
+    const [dateDraft, setDateDraft] = useState<DateDraft>(EMPTY_DATE_DRAFT); // [EM: memory-date-edit] 单条编辑和多选共用
     const [deleting, setDeleting] = useState(false);
     const [roomNodes, setRoomNodes] = useState<MemoryNode[]>([]);
     const [totalCount, setTotalCount] = useState(0);
@@ -1414,6 +1418,7 @@ export default function MemoryPalaceApp() {
         setEditMood(node.mood);
         setEditRoom(node.room);
         setEditTags(node.tags.join(', '));
+        setDateDraft(EMPTY_DATE_DRAFT); // [EM: memory-date-edit]
         setLinkedMemories([]);
         setCurrentBox(null);
         setPrevView(from || 'room');
@@ -1421,11 +1426,35 @@ export default function MemoryPalaceApp() {
         loadLinkedMemories(node.id);
     };
 
+    // [EM-START: memory-date-edit]
+    useEffect(() => { setDateDraft(EMPTY_DATE_DRAFT); }, [selectMode, view]);
+
+    const handleBatchDate = async () => {
+        if (!char || selectedIds.size === 0) return;
+        setSaving(true);
+        try {
+            const updated = await updateMemoryDates(selectedIds, dateDraft, remoteVectorConfig);
+            const byId = new Map(updated.map(n => [n.id, n]));
+            const merge = (list: MemoryNode[]) => list.map(n => byId.get(n.id) ?? n);
+            setRoomNodes(prev => merge(prev).sort((a, b) => b.createdAt - a.createdAt));
+            setAllNodes(merge);
+            setSelectedIds(new Set());
+            setSelectMode(false);
+            addToast(`${updated.length} 条记忆的日期改好了`, 'success');
+        } catch (error: any) {
+            addToast(error?.message || '日期没改成', 'error');
+        } finally {
+            setSaving(false);
+        }
+    };
+    // [EM-END: memory-date-edit]
+
     const handleSaveEdit = async () => {
         if (!selectedNode || !char) return;
         const annotate = memoryPalaceConfig.relativeTimeAnnotations === true && !selectedNode.archived && !selectedNode.isBoxSummary;
         setSaving(true);
         try {
+            const dated = hasDateInput(dateDraft) ? withDate(selectedNode, dateDraft) : null; // [EM: memory-date-edit]
             const result = await updateStoredMemoryNode(
                 selectedNode.id,
                 {
@@ -1435,12 +1464,16 @@ export default function MemoryPalaceApp() {
                 mood: editMood.trim(),
                 room: editRoom,
                 tags: editTags.split(/[,，]/).map(t => t.trim()).filter(Boolean),
+                ...(dated ? { createdAt: dated.createdAt, lastAccessedAt: dated.lastAccessedAt } : {}), // [EM: memory-date-edit]
                 },
                 memoryPalaceConfig.embedding,
                 remoteVectorConfig,
             );
             const updated = result.node;
             setSelectedNode(updated);
+            setAllNodes(prev => prev.map(n => n.id === updated.id ? updated : n)); // [EM: memory-date-edit]
+            if (dated && !result.reembedded) await updateMemoryDates([updated.id], dateDraft, remoteVectorConfig); // [EM: memory-date-edit] 远端元数据跟上
+            setDateDraft(EMPTY_DATE_DRAFT); // [EM: memory-date-edit]
             setEditing(false);
             addToast(
                 result.reembedded ? '记忆已保存，语义向量已同步更新' : '记忆设置已保存',
@@ -5328,7 +5361,7 @@ create table if not exists memory_vectors (
             <div style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                     <div
-                        onClick={() => { setView('palace'); }}
+                        onClick={() => { setView('palace'); setSelectMode(false); setSelectedIds(new Set()); }}
                         style={{ fontSize: 13, color: '#6b7280', cursor: 'pointer' }}
                     >
                         ← 返回宫殿
@@ -5369,7 +5402,24 @@ create table if not exists memory_vectors (
                     >
                         {allSortDir === 'desc' ? '↓ 降序' : '↑ 升序'}
                     </button>
+                    {/* [EM-START: memory-date-edit] */}
+                    <button onClick={() => { setSelectMode(!selectMode); setSelectedIds(new Set()); }}
+                        style={{ marginLeft: 'auto', minHeight: 32, padding: '3px 10px', fontSize: 12, fontWeight: 600, color: selectMode ? HUE.violet.main : F.textSecondary }}>
+                        {selectMode ? `取消选择（${selectedIds.size}）` : '选择'}
+                    </button>
+                    {/* [EM-END: memory-date-edit] */}
                 </div>
+                {/* [EM-START: memory-date-edit] */}
+                {selectMode && selectedIds.size > 0 && (
+                    <div className="flex" style={{ gap: 8, marginBottom: 12 }}>
+                        <div className="flex-1 min-w-0"><MemoryDateFields nodes={allNodes.filter(n => selectedIds.has(n.id))} value={dateDraft} onChange={setDateDraft} /></div>
+                        <button type="button" onClick={() => void handleBatchDate()} disabled={saving || !hasDateInput(dateDraft)}
+                            className="shrink-0 active:opacity-60 disabled:opacity-40" style={{ minHeight: 40, padding: '0 14px', borderRadius: R.button, background: HUE.violet.main, color: F.surface, fontSize: 14, fontWeight: 600 }}>
+                            改日期
+                        </button>
+                    </div>
+                )}
+                {/* [EM-END: memory-date-edit] */}
 
                 {sorted.length === 0 ? (
                     <div style={{ textAlign: 'center', color: '#9ca3af', padding: 40, fontSize: 13 }}>
@@ -5379,10 +5429,10 @@ create table if not exists memory_vectors (
                     sorted.map((node: MemoryNode) => (
                         <div
                             key={node.id}
-                            onClick={() => openMemory(node, 'all')}
+                            onClick={() => selectMode ? toggleSelect(node.id) : openMemory(node, 'all')} // [EM: memory-date-edit]
                             style={{
                                 padding: 12, borderRadius: 10, marginBottom: 8,
-                                border: '1px solid #e5e7eb', cursor: 'pointer',
+                                border: `1px solid ${selectMode && selectedIds.has(node.id) ? HUE.violet.main : '#e5e7eb'}`, cursor: 'pointer',
                                 backgroundColor: '#fafafa',
                             }}
                         >
@@ -5773,6 +5823,18 @@ create table if not exists memory_vectors (
                     </div>
                 )}
 
+                {/* [EM-START: memory-date-edit] */}
+                {selectMode && selectedIds.size > 0 && (
+                    <div className="flex" style={{ gap: 8, marginBottom: 12 }}>
+                        <div className="flex-1 min-w-0"><MemoryDateFields nodes={roomNodes.filter(n => selectedIds.has(n.id))} value={dateDraft} onChange={setDateDraft} /></div>
+                        <button type="button" onClick={() => void handleBatchDate()} disabled={saving || !hasDateInput(dateDraft)}
+                            className="shrink-0 active:opacity-60 disabled:opacity-40" style={{ minHeight: 40, padding: '0 14px', borderRadius: R.button, background: HUE.violet.main, color: F.surface, fontSize: 14, fontWeight: 600 }}>
+                            改日期
+                        </button>
+                    </div>
+                )}
+                {/* [EM-END: memory-date-edit] */}
+
                 {roomNodes.length === 0 ? (
                     <div style={{ textAlign: 'center', color: '#9ca3af', padding: 40, fontSize: 13 }}>
                         这个房间还是空的
@@ -5905,6 +5967,12 @@ create table if not exists memory_vectors (
                                     placeholder="标签1, 标签2, ..."
                                 />
                             </div>
+                            {/* [EM-START: memory-date-edit] */}
+                            <div>
+                                <label className={labelClass}>日期（留空不变）</label>
+                                <MemoryDateFields nodes={[selectedNode]} value={dateDraft} onChange={setDateDraft} />
+                            </div>
+                            {/* [EM-END: memory-date-edit] */}
                             <div style={{ display: 'flex', gap: 8 }}>
                                 <button
                                     onClick={handleSaveEdit}
