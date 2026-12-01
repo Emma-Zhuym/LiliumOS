@@ -79,7 +79,7 @@ LiliumOS 和 SullyOS 早就各走各的了（git 认的合并基线停在 2026-0
 ### 吸收后必跑自检
 
 ```bash
-bash scripts/check-em-patches.sh   # 当前 497 项锚点检查，红了就是功能被冲掉
+bash scripts/check-em-patches.sh   # 当前 507 项锚点检查，红了就是功能被冲掉
 pnpm vitest run                    # 单元测试
 ```
 
@@ -511,8 +511,8 @@ if (m.type === 'interaction' && m.metadata?.kind === 'notion_diary_nudge') {
 
 ### 44. 难过时怎么哄（2026-10-30）
 - 阿萌：几家模型都复述悲剧、给空建议、反问想听什么。措辞在 `utils/emPromptAddons.ts` 的 `emComfortSection` / `emComfortTail`，`chatPrompts.ts` 各一行调用
-- **别把这几句改回去**：总纲的「ta 没说，你尽管猜、尽管先做」、害怕那条不含「已经发生的难过」、`thinkingChainPrompt.ts` 难过时让位。以后再加「先听 / 先问 / 别猜」类规则，先想它压在开口前会不会让 TA 只剩复述和反问
-- `memoryPalace/conversationEngagement.ts` 的谈话参与原则每轮贴在开口前，那句例外别删；烛下规则在 `buildOpenTurnBlock`（不设字数下限，见 `docs/spec-deep-talk.md`「回复往前走」）
+- **别把这几句改回去**：总纲的「没说，你想为 ta 做什么就先做，做错了再换」（2026-12-01 去掉了「尽管猜」：模型拿它替她补事情、补心思）、害怕那条不含「已经发生的难过」、`thinkingChainPrompt.ts` 难过时让位。以后再加「先听 / 先问 / 别猜」类规则，先想它压在开口前会不会让 TA 只剩复述和反问
+- `memoryPalace/conversationEngagement.ts` 原来每轮常驻一大段「别安慰、别站队、先了解」，2026-12-01 换成只说聊到哪了（哨兵 `engagement-light`），别加回来；烛下规则在 `buildOpenTurnBlock`（不设字数下限，见 `docs/spec-deep-talk.md`「回复往前走」）
 - **关心排在所有规矩前面**（2026-10-31 阿萌：限制太多，连对不起都不敢说）。禁令写多了，模型会在思考里逐条对照、否掉自己，只剩小心没有关心。再加「不许」类规则前先想这个；能写「要什么」就别写「不要什么」
 - `emMoveOnSection` 只留一句：她的话她自己懂
 - 烛下这一轮：跳过 `renderConversationEngagementGuidance`，`buildOpenTurnLastWord` 排在 `recencyTail` 后面。改提示词先看「模型最后读到什么」，排在前面的规矩容易被盖掉

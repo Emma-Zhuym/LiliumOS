@@ -638,6 +638,16 @@ check "Claude 直连出口" context/OSContext.tsx "fetchLlm(originalFetch, ...se
 check "Claude 直连：mini 心跳" server/agent-backend/runner.mjs "await fetchLlm(fetchImpl, chatCompletionsUrl(cred.baseUrl)"
 check "表情包批量入口" components/chat/ChatModals.tsx "[EM: emoji-batch]"
 check "图书馆批注改删" apps/VRWorldApp.tsx "[EM-START: vr-annotation-edit]"
+check "不替她补事情和心思" utils/chatPrompts.ts "ta 说了的就是真的，ta 没说的就当没有"
+check "谈话参与只说聊到哪了" utils/memoryPalace/conversationEngagement.ts "[EM-START: engagement-light]"
+check "先站她这边，道理放后面" utils/emPromptAddons.ts "先站 ta 这边，道理放后面"
+check "节奏只说看到的" utils/memoryPalace/interactionAdaptation.ts "[EM: pace-observe-only]"
+check "上传成功才算备份过" context/OSContext.tsx "markBackupDone(at); // [EM: backup-done-after-upload]"
+check "没动数据不提示导入中断" context/OSContext.tsx "databaseTouched = true; // [EM: import-marker-after-write]"
+check "备份：钉住的 OOC" context/OSContext.tsx "importOocPins(data.emOocPins)"
+check "备份：健康按日归档" context/OSContext.tsx "importExternalHealthDailySummaries(data.emExternalHealthDaily)"
+check "备份：小素材" context/OSContext.tsx "await importSmallAssets(data.emSmallAssets)"
+check "mini 每天备份自己的库" server/agent-backend/index.mjs "backupDb();"
 
 echo ""
 if [ $FAIL -gt 0 ]; then

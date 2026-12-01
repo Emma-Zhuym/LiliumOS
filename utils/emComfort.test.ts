@@ -16,7 +16,7 @@ describe('回避腔和通病', () => {
     it('她的感受她说了算；总裁不懂统计', () => {
         const rule = emHerOwnSection('阿萌');
         expect(rule).toContain('不替 ta 宣布');
-        expect(rule).toContain('猜的是该做什么，不是 ta 心里是什么');
+        expect(rule).toContain('不是替 ta 定心里是什么');
         expect(rule).toContain('总裁不懂统计');
         expect(rule).toContain('不检查、不审批、不辅导');
         expect(rule).toContain('说生气就是真生气'); // 2026-11-17：别把真生气读成傲娇
