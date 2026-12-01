@@ -209,8 +209,8 @@ export const EVENT_BOX_LIVE_HARD_CAP = 15;
 /** 盒内事件总数（archived + live）达到此值后封盒，之后的相关记忆另开新盒 */
 export const EVENT_BOX_SEAL_THRESHOLD = 12;
 
-/** summary 目标字数区间（prompt 引导，让模型尽量落在区间内）+ 硬上限（超过强制截断兜底）。
- *  目标上界低于硬上限，给「模型数不准字数」留缓冲——模型瞄着上界写、稍微超一点也不会被砍出「……」。 */
+/** summary 目标字数区间（prompt 引导，让模型尽量落在区间内）+ 精简触发线。
+ *  [EM: summary-keep-full] HARD_MAX 沿用旧名，现在只决定要不要请模型精简一次，不再截断。 */
 export const EVENT_BOX_SUMMARY_TARGET_MIN_CHARS = 400;
 export const EVENT_BOX_SUMMARY_TARGET_MAX_CHARS = 700;
 export const EVENT_BOX_SUMMARY_HARD_MAX_CHARS = 900;

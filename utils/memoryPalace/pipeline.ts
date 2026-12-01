@@ -66,6 +66,7 @@ function getRerankConfig(): { baseUrl: string; apiKey: string; model: string; to
     } catch { return undefined; }
 }
 import { extractMemoriesFromBuffer } from './extraction';
+import { clearExtractionFailure, isExtractionCoolingDown, noteExtractionFailure, runExtractionBatch, splitExtractionBatches } from './extractionBatches'; // [EM: extraction-no-silent-loss]
 import type { RelatedMemoryRef, PinnedMemoryRef } from './extraction';
 import { fetchRelatedMemoriesForExtraction, sampleSnippetsFromMessages, splitMessagesToSpikes } from './relatedMemories';
 import { getReceiptIdsInRange } from './recallReceipts';
@@ -1715,6 +1716,8 @@ interface ExtractCoreResult {
     crossTimeLinks: { newMemoryId: string; existingMemoryId: string }[];
     eventBoxHints: import('./extraction').EventBoxHint[];
     corrections: { targetId: string; note: string }[];
+    /** [EM: extraction-no-silent-loss] 有批次失败时，失败之前整理到的最后一条消息 */
+    processedThroughId?: number;
 }
 
 /**
@@ -1830,13 +1833,10 @@ async function extractAndStoreMemories(
 
         // 7. LLM 提取记忆 — 大缓冲区分批处理（每批 ~250 条消息）
         //    避免一次喂太多消息导致 LLM 偷懒只提取几条
-        const CHUNK_SIZE = 250;
-        const chunks: Message[][] = [];
-        for (let i = 0; i < toProcess.length; i += CHUNK_SIZE) {
-            chunks.push(toProcess.slice(i, i + CHUNK_SIZE));
-        }
+        const chunks = splitExtractionBatches(toProcess, charName, userName || '用户'); // [EM: extraction-no-silent-loss]
+        let failedBatchIndex = -1; // [EM: extraction-no-silent-loss] 停在哪一批
 
-        console.log(`🏰 [Pipeline] 开始提取记忆：${toProcess.length} 条消息，分 ${chunks.length} 批（每批 ~${CHUNK_SIZE} 条）`);
+        console.log(`🏰 [Pipeline] 开始提取记忆：${toProcess.length} 条消息，分 ${chunks.length} 批`);
 
         const allMemories: import('./types').MemoryNode[] = [];
         const allCrossTimeLinks: { newMemoryId: string; existingMemoryId: string }[] = [];
@@ -1851,18 +1851,33 @@ async function extractAndStoreMemories(
             console.log(`🏰 [Pipeline] 调用 LLM 提取 batch ${ci + 1}/${chunks.length}（${chunk.length} 条消息 → ${llmConfig.model}）`);
 
             try {
-                const extractionResult = await extractMemoriesFromBuffer(
-                    chunk, charId, charName, llmConfig, charContext, userName, relatedMemoryRefs, pinnedRefs,
-                );
-                allMemories.push(...extractionResult.memories);
-                allCrossTimeLinks.push(...extractionResult.crossTimeLinks);
-                allEventBoxHints.push(...extractionResult.eventBoxHints);
-                allCorrections.push(...extractionResult.corrections);
-                extractionResult.unpinIds.forEach(id => allUnpinIds.add(id));
-                batchResults.push({ index: ci + 1, total: chunks.length, extracted: extractionResult.memories.length, ok: true });
+                // [EM-START: extraction-no-silent-loss] 输出被截断就对半切开重试
+                const extractionResults = await runExtractionBatch(chunk, part => extractMemoriesFromBuffer(
+                    part, charId, charName, llmConfig, charContext, userName, relatedMemoryRefs, pinnedRefs,
+                ));
+                let extracted = 0;
+                for (const extractionResult of extractionResults) {
+                    extracted += extractionResult.memories.length;
+                    allMemories.push(...extractionResult.memories);
+                    allCrossTimeLinks.push(...extractionResult.crossTimeLinks);
+                    allEventBoxHints.push(...extractionResult.eventBoxHints);
+                    allCorrections.push(...extractionResult.corrections);
+                    extractionResult.unpinIds.forEach(id => allUnpinIds.add(id));
+                }
+                batchResults.push({ index: ci + 1, total: chunks.length, extracted, ok: true });
+                // [EM-END: extraction-no-silent-loss]
             } catch (e: any) {
-                console.warn(`🏰 [Pipeline] batch ${ci + 1} 提取失败: ${e.message}（继续下一批）`);
+                // [EM-START: extraction-no-silent-loss] 会推进水位的路径停在这批；手动选区（skipDedup=false）不动水位，继续下一批
+                console.error(`🏰 [Pipeline] 第 ${ci + 1}/${chunks.length} 批记忆没整理成，原文留着下次再来: ${e.message}`);
                 batchResults.push({ index: ci + 1, total: chunks.length, extracted: 0, ok: false, error: e.message });
+                if (!skipDedup) continue;
+                if (!requireAllBatches && noteExtractionFailure(charId, chunk[0].id)) {
+                    console.error(`🏰 [Pipeline] 消息 ${chunk[0].id}–${chunk[chunk.length - 1].id} 连着几次都没整理成，先跳过；可在记忆宫殿手动选这段重新总结`);
+                    continue;
+                }
+                failedBatchIndex = ci;
+                break;
+                // [EM-END: extraction-no-silent-loss]
             }
         }
 
@@ -1892,6 +1907,7 @@ async function extractAndStoreMemories(
         }
 
         const memories = allMemories;
+        if (skipDedup && failedBatchIndex < 0) clearExtractionFailure(charId); // [EM: extraction-no-silent-loss]
 
         if (memories.length === 0) {
             console.warn(`🏰 [Pipeline] 所有批次共提取 0 条记忆（${toProcess.length} 条消息），不更新高水位，下次重试`);
@@ -1916,6 +1932,7 @@ async function extractAndStoreMemories(
         console.log(`🏰 [Pipeline] 开始向量化 ${memories.length} 条记忆...`);
         onProgress?.(`正在向量化 ${memories.length} 条记忆...`);
         const vectorResult = await vectorizeAndStore(memories, embeddingConfig, getRemoteVectorConfig(), { skipDedup });
+        const processedThroughId = failedBatchIndex < 0 ? undefined : chunks.slice(0, failedBatchIndex).flat().at(-1)?.id; // [EM: extraction-no-silent-loss]
         console.log(`🏰 [Pipeline] 向量化完成：${vectorResult.stored} 条存储, ${vectorResult.skipped} 条去重跳过`);
 
         return {
@@ -1926,6 +1943,7 @@ async function extractAndStoreMemories(
             crossTimeLinks: allCrossTimeLinks,
             eventBoxHints: allEventBoxHints,
             corrections: allCorrections,
+            processedThroughId, // [EM: extraction-no-silent-loss]
         };
 }
 
@@ -2152,6 +2170,7 @@ export async function processNewMessages(
             ? buffer.length
             : Math.ceil(buffer.length * PROCESS_RATIO);
         const toProcess = buffer.slice(0, processCount);
+        if (!force && !drainBuffer && isExtractionCoolingDown(charId)) return makeSkipResult('threshold'); // [EM: extraction-no-silent-loss] 刚失败过，歇半小时
         const keptTail = buffer.length - processCount;
 
         if (toProcess.length === 0) return makeSkipResult('threshold');
@@ -2206,7 +2225,7 @@ export async function processNewMessages(
         }
         const newHighWaterMark = drainBuffer
             ? targetHighWaterMark
-            : toProcess[toProcess.length - 1].id;
+            : (core.processedThroughId ?? toProcess[toProcess.length - 1].id); // [EM: extraction-no-silent-loss] 有批次失败就停在它前面
         await setReliableMemoryPalaceHighWaterMark(charId, newHighWaterMark);
         console.log(`✅ [Pipeline] 缓冲区处理完成：${core.stored} 条记忆, hwm ${lastProcessedId} → ${newHighWaterMark}`);
         onProgress?.(`记忆整理完成！新增 ${core.stored} 条记忆`);

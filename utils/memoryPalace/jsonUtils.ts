@@ -136,3 +136,8 @@ function salvageObjects(raw: string): any[] {
     }
     return results;
 }
+
+/** [EM: extraction-no-silent-loss] 模型输出没写完（到上限 / 被过滤），不能当成品用。 */
+export function isOutputCut(data: any): boolean {
+    return ['length', 'max_tokens', 'content_filter'].includes(data?.choices?.[0]?.finish_reason);
+}

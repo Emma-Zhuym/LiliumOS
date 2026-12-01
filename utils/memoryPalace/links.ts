@@ -172,10 +172,17 @@ export async function buildLinks(
         for (const other of newNodes) {
             if (newNode.id === other.id) continue;
 
-            if (newNode.boxId === other.boxId) {
+            // [EM-START: temporal-link-window] 新记忆多半没有 boxId，undefined === undefined 会让整批两两相连；
+            // 真是同一件事、或相隔不到 24 小时才算时间相邻（思路参考上游 e5af9f82）
+            const sameEvent = Boolean(
+                (newNode.boxId && newNode.boxId === other.boxId)
+                || (newNode.eventBoxId && newNode.eventBoxId === other.eventBoxId),
+            );
+            if (sameEvent || Math.abs(newNode.createdAt - other.createdAt) < TEMPORAL_WINDOW_MS) {
                 const key = makeKey(newNode.id, other.id, 'temporal');
                 if (!linkSet.has(key)) {
-                    links.push(createLink(newNode.id, other.id, 'temporal', 0.5));
+                    // [EM-END: temporal-link-window]
+                    links.push(createLink(newNode.id, other.id, 'temporal', sameEvent ? 0.5 : 0.3));
                     linkSet.add(key);
                 }
             }

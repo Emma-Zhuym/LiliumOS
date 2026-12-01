@@ -1,20 +1,20 @@
 /**
- * 整合回忆长度兜底（纯逻辑，无外部依赖，便于单测）。
+ * 整合回忆的长度（纯逻辑，单测直接跑）。
  *
- * content 超过硬上限时：
- *   1. 先用 recompress 让模型二次压缩；压到硬上限内就采用（不丢信息、无「……」）。
- *   2. 二次压缩失败 / 压完仍超 → 取更短的那份做基底，硬截断 +「……」保证绝对有界。
- *
- * recompress 由调用方注入（真实路径是 LLM 调用），单测时换成假实现即可不碰网络。
+ * [EM: summary-keep-full] 太长时请模型精简一次，只有真变短了才采用；精简失败就留完整原文，
+ * 不再砍到 900 字加「……」——砍掉的是事实。思路参考上游 32f5fef2。
  */
 export async function enforceSummaryLengthBudget(
     content: string,
     recompress: (text: string) => Promise<string | null>,
-    hardMaxChars: number,
+    softMaxChars: number,
 ): Promise<string> {
-    if (content.length <= hardMaxChars) return content;
-    const recompressed = await recompress(content);
-    if (recompressed && recompressed.length <= hardMaxChars) return recompressed;
-    const base = recompressed && recompressed.length < content.length ? recompressed : content;
-    return base.slice(0, hardMaxChars) + '……';
+    if (content.length <= softMaxChars) return content;
+    let shorter = '';
+    try {
+        shorter = (await recompress(content))?.trim() || '';
+    } catch {
+        // 精简只是锦上添花，失败不影响保存
+    }
+    return shorter && shorter.length < content.length ? shorter : content;
 }

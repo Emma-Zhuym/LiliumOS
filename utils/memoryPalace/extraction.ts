@@ -9,7 +9,8 @@ import type { Message } from '../../types';
 import type { MemoryEntity, MemoryNode, MemoryRoom } from './types';
 import type { LightLLMConfig } from './pipeline';
 import { safeFetchJson } from '../safeApi';
-import { safeParseJsonArray } from './jsonUtils';
+import { isOutputCut, safeParseJsonArray } from './jsonUtils';
+import { ExtractionCutError, extractionMessageText } from './extractionBatches'; // [EM: extraction-no-silent-loss]
 import { formatMessageForPrompt } from '../messageFormat';
 import { readRecallRuntimeSnapshot } from './trace';
 import { emMemoryCauseRule } from '../emPromptAddons'; // [EM: memory-keep-cause]
@@ -81,7 +82,7 @@ function buildConversationText(messages: Message[], charName: string, userLabel:
     const pad2 = (n: number) => String(n).padStart(2, '0');
     return messages
         .map((m, index) => {
-            const body = (linkDates ? `[M${index}] ` : '') + formatMessageForPrompt(m, charName, userLabel).slice(0, 600);
+            const body = (linkDates ? `[M${index}] ` : '') + extractionMessageText(m, charName, userLabel); // [EM: extraction-no-silent-loss] 正文整条读
             const ts = m.timestamp;
             if (!ts || ts <= 0) return body;
             const d = new Date(ts);
@@ -192,7 +193,7 @@ function parseMemoryNodesFromBuffer(
                 && typeof item.relativeTimeSource === 'string' && /^M\d+$/.test(item.relativeTimeSource)) {
                 const source = messages[Number(item.relativeTimeSource.slice(1))];
                 if (source && Number.isFinite(source.timestamp) && source.timestamp > 0
-                    && hasMatchingRelativeSource(memory.content, formatMessageForPrompt(source, '', '').slice(0, 600))) {
+                    && hasMatchingRelativeSource(memory.content, extractionMessageText(source, '', ''))) {
                     memory.relativeTimeAnchor = {
                         dateKey: getLocalDateKey(new Date(source.timestamp)), source: 'message', messageId: source.id,
                     };
@@ -488,11 +489,13 @@ pinDays 仅在需要置顶时才写，大多数记忆不需要。
         );
 
         const reply = data.choices?.[0]?.message?.content || '';
+        // [EM-START: extraction-no-silent-loss] 没写完 / 没给出数组都算失败，让上层停在这批；只有真的 [] 才是「没什么好记的」
+        if (isOutputCut(data)) throw new ExtractionCutError();
         const parsed = safeParseJsonArray(reply);
-
-        if (parsed.length === 0 && reply.trim().length > 0) {
-            console.warn(`🏰 [Extraction] LLM 返回了内容但 JSON 解析为空数组，可能格式异常。原始回复前200字: ${reply.slice(0, 200)}`);
+        if (parsed.length === 0 && !/\[\s*\]/.test(reply)) {
+            throw new Error(`记忆提取没有返回可用的结果：${reply.slice(0, 80) || '空回复'}`);
         }
+        // [EM-END: extraction-no-silent-loss]
 
         console.log(`🏰 [Extraction] 缓冲区提取完成：从 ${messages.length} 条消息中提取 ${parsed.length} 条记忆`);
 
@@ -549,6 +552,6 @@ pinDays 仅在需要置顶时才写，大多数记忆不需要。
 
     } catch (err: any) {
         console.error(`❌ [Extraction] 缓冲区提取失败 (${messages.length} 条消息):`, err.message);
-        return { memories: [], crossTimeLinks: [], eventBoxHints: [], unpinIds: [], corrections: [] };
+        throw err; // [EM: extraction-no-silent-loss]
     }
 }
