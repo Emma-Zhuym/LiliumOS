@@ -122,6 +122,29 @@ export async function externalizeVoiceMessageBlobs(
     return written;
 }
 
+// [EM-START: restore-streaming]
+/** 写库前只核对：每条语音附件的标记有效、音频在包里、大小对得上。音频等写那一批时才读。 */
+export async function checkVoiceMessageBlobs(
+    assets: unknown,
+    find: (path: string) => { size: number; verify(): Promise<void> } | null,
+): Promise<void> {
+    if (!Array.isArray(assets)) return;
+    for (const raw of assets) {
+        const asset = raw as AssetRecord;
+        if (!isRestorableVoiceAsset(asset) || !asset.data) continue;
+        const candidate = asset.data.blob;
+        if (!candidate || typeof candidate !== 'object' || !(VOICE_BACKUP_MARKER in candidate)) continue;
+        if (!isVoiceBackupBlobMarker(candidate)) {
+            throw new Error('损坏的备份包：语音附件标记无效，已中止导入（数据未改动）。');
+        }
+        const file = find(candidate.path);
+        if (!file) throw new Error(`损坏的备份包：缺少语音文件 ${candidate.path}，已中止导入（数据未改动）。`);
+        if (file.size !== candidate.size) throw new Error(`损坏的备份包：语音文件 ${candidate.path} 大小不符，已中止导入（数据未改动）。`);
+        await file.verify();
+    }
+}
+// [EM-END: restore-streaming]
+
 /** Restore ZIP-backed markers to real Blobs before IndexedDB import begins. */
 export async function restoreVoiceMessageBlobs(
     assets: unknown,

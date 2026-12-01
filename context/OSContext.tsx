@@ -17,7 +17,7 @@ import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
 import { collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip } from '../utils/backupBlobs';
 // [EM-START: text-voice-favorites]
 import { VOICE_FAVORITES_INDEX_ASSET_ID, listVoiceFavorites } from '../utils/voiceFavorites';
-import { externalizeVoiceMessageBlobs, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup, markVoiceFavoriteAudioOmitted } from '../utils/voiceMessageBackup';
+import { externalizeVoiceMessageBlobs, checkVoiceMessageBlobs, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup, markVoiceFavoriteAudioOmitted } from '../utils/voiceMessageBackup';
 // [EM-END: text-voice-favorites]
 import { listContentFavorites } from '../utils/contentFavorites'; // [EM: text-content-favorites]
 // [EM-START: em-backup-gaps]
@@ -121,6 +121,9 @@ import { xhsActivitiesFromLife, xhsChatNote } from '../utils/emLifeXhs'; // [EM:
 import { ShoppingDB } from '../utils/shoppingDb'; // [EM: shopping-family]
 import { giftOrderFromLife } from '../utils/shoppingFamily'; // [EM: shopping-family]
 import { pruneCloudBackups } from '../utils/autoCloudBackup'; // [EM: auto-cloud-backup]
+import { openZipDirectory, type ZipDirectory } from '../utils/emZipDirectory'; // [EM: restore-streaming]
+import { LAZY_BACKUP_FIELDS, isLazyRows, keepForCheck, rowsForCheck } from '../utils/emLazyRows'; // [EM: restore-streaming]
+import { clearDownloads, STALE_DOWNLOAD_MS } from '../utils/emDownloadSink'; // [EM: restore-streaming]
 import { useAutoCloudBackup } from '../hooks/useAutoCloudBackup'; // [EM: auto-cloud-backup]
 import { useInkAutoRelock } from '../hooks/useInkAutoRelock'; // [EM: ink-window-lock]
 
@@ -3218,6 +3221,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           setSysOperation({ status: 'idle', message: '', progress: 0 });
           addToast(`云端恢复失败: ${e.message}`, 'error');
           throw e;
+      } finally {
+          await clearDownloads(); // [EM: restore-streaming] 下载的中转文件用完就删
       }
   };
 
@@ -4970,6 +4975,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const restoredAssetFiles = new Set<string>();
       let totalAssetFiles = 0;
       let databaseTouched = false; // [EM: import-marker-after-write]
+      let zip: ZipDirectory | null = null; // [EM: restore-streaming]
       _importStartedAt = null;
       let lastProgress = 0;
       let lastCurrent = '解析备份文件';
@@ -5020,8 +5026,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           });
       };
 
-      const countZipAssetFiles = (zip: JSZipLike) => {
-          const files = Object.values((zip as any).files || {}) as any[];
+      const countZipAssetFiles = (zip: ZipDirectory) => {
+          const files = Object.values(zip.files);
           return files.filter(file => file && !file.dir && typeof file.name === 'string' && file.name.startsWith('assets/')).length;
       };
 
@@ -5033,7 +5039,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       showImportProgress('parsing', '正在解析备份文件...', 1, { current: '解析备份文件', sourceSize });
       try {
           let data: FullBackupData;
-          let zip: JSZipLike | null = null;
 
           if (typeof fileOrJson === 'string') {
               data = JSON.parse(fileOrJson);
@@ -5046,8 +5051,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       throw new Error("无效的文件格式，请上传 .zip 或 .json");
                   }
               } else {
-                  const JSZip = await loadJSZip();
-                  const loadedZip = await JSZip.loadAsync(fileOrJson);
+                  // [EM: restore-streaming] 只读目录，不把整个包搬进内存
+                  const loadedZip = await openZipDirectory(fileOrJson);
                   zip = loadedZip;
                   totalAssetFiles = countZipAssetFiles(loadedZip);
                   const manifestFile = loadedZip.file("manifest.json");
@@ -5064,9 +5069,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           loadedZip as unknown as ZipFileReader,
                           manifest,
                           {
+                              lazyFields: LAZY_BACKUP_FIELDS, // [EM: restore-streaming] 大表先核对，写的时候再读
+                              keepRow: keepForCheck, // [EM: restore-streaming]
                               onYield: () => new Promise<void>(r => setTimeout(r, 0)),
                               onShardProgress: (field, idx, total) => {
-                                  showImportProgress('parsing', '正在解析备份分片...',
+                                  showImportProgress('parsing', '正在核对备份内容...',
                                       5 + Math.floor((idx / Math.max(1, total)) * 25),
                                       { current: `分片 ${field}` });
                               },
@@ -5089,10 +5096,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           // [EM-START: text-voice-favorites]
           // Validate every voice attachment before any database restore writes.
-          await restoreVoiceMessageBlobs(data.assets, async path => {
+          const readVoiceFile = async (path: string) => {
               const entry = zip?.file(path);
               return entry ? entry.async('uint8array') : null;
-          });
+          };
+          // [EM-START: restore-streaming] 素材表还留在包里时先只核对，音频等写那一批再读
+          const lazyAssets = isLazyRows(data.assets);
+          if (lazyAssets) await checkVoiceMessageBlobs(rowsForCheck(data.assets), path => zip?.file(path) ?? null);
+          else await restoreVoiceMessageBlobs(data.assets, readVoiceFile);
+          // [EM-END: restore-streaming]
           // [EM-END: text-voice-favorites]
 
           // v3 blob 旁路：令牌原样在 JSON 里，二进制在 blobs/*。readBlobsIndex 先把索引
@@ -5166,8 +5178,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (entries.length === 0) return;
 
               for (const [filename, refs] of entries) {
-                  const fileInZip = zip.file(`assets/${filename}`) as (JSZipFileLike & { _data?: { compressedSize?: number; uncompressedSize?: number } }) | null;
-                  const hintedSize = fileInZip?._data?.uncompressedSize || fileInZip?._data?.compressedSize;
+                  const fileInZip = zip.file(`assets/${filename}`);
+                  const hintedSize = fileInZip?.size;
                   showImportProgress('assets', '正在恢复素材...', 35 + Math.floor((restoredAssetFiles.size / Math.max(1, totalAssetFiles || entries.length)) * 35), {
                       current: label,
                       currentFile: filename,
@@ -5221,7 +5233,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           showImportProgress('database', '正在写入数据库...', 50, { current: '准备写入数据库', currentFile: '' });
           await DB.importFullData(data, {
               allowBackendConnection,
-              beforeWrite: restoreAssetsInPlace,
+              // [EM-START: restore-streaming] 语音标记里的 path 也以 assets/ 开头，必须先换回音频再扫图
+              beforeWrite: async (root, label) => {
+                  if (lazyAssets && label === '系统资源') await restoreVoiceMessageBlobs(root, readVoiceFile);
+                  await restoreAssetsInPlace(root, label);
+              },
+              // [EM-END: restore-streaming]
               onProgress: progress => {
                   const sectionRatio = progress.sectionTotal > 0
                       ? progress.sectionDone / progress.sectionTotal
@@ -5627,6 +5644,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               error: msg,
           });
           throw new Error(`恢复失败: ${msg}`);
+      } finally {
+          await zip?.close(); // [EM: restore-streaming]
       }
   };
 
@@ -5690,6 +5709,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   }, [activeApp, closeApp]);
 
   // [EM-START: auto-cloud-backup] 启动 / 回前台超过 24 小时没成功备份就静默备份一次
+  useEffect(() => { void clearDownloads(STALE_DOWNLOAD_MS); }, []); // [EM: restore-streaming] 上次恢复到一半被关掉留下的
   useAutoCloudBackup({
     config: cloudBackupConfig,
     exportTextBackup: () => exportSystem('text_only', { silent: true, includeBackendConnection: true }),

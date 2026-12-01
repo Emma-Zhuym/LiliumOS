@@ -17,6 +17,7 @@
  * 列出、恢复、删除这种备份；只有「上传」这一步在网页直连时才选它（见 shouldUseGitDataUpload）。
  */
 import type { CloudBackupFile } from '../types';
+import { openDownloadSink } from './emDownloadSink';
 
 export const GIT_BACKUP_BRANCH_PREFIX = 'sully-backups/';
 export const GIT_BACKUP_HREF_PREFIX = 'git:';
@@ -267,27 +268,49 @@ export async function downloadGitBackup(
     const manifest = await readManifest(ctx, parsed.commitSha);
     if (!manifest) throw new Error('这个 GitHub 备份的信息读不出来，可能已被改动。');
 
-    const buffers: ArrayBuffer[] = [];
-    let done = 0;
-    for (const [i, part] of manifest.parts.entries()) {
-        const before = done;
-        const res = await requestWithRetry(ctx, `${API}/repos/${ctx.owner}/${ctx.repo}/git/blobs/${part.sha}`, 'GET', {
-            headers: headersFor(ctx.token, { Accept: 'application/vnd.github.raw' }),
-            binary: true,
-        });
-        if (res.status !== 200) throw await ctx.describeError(`下载第 ${i + 1}/${manifest.parts.length} 片`, res);
-        const buffer = await res.arrayBuffer(loaded => {
-            onProgress?.(Math.min(98, Math.floor(2 + ((before + loaded) / manifest.size) * 96)));
-        });
-        if (buffer.byteLength !== part.size) {
-            throw new Error(`GitHub 备份分片大小不符（应为 ${part.size} 字节，实际 ${buffer.byteLength} 字节）。`);
+    const sleep = ctx.sleep ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)));
+    const fetchPart = async (i: number, before: number): Promise<ArrayBuffer> => {
+        const part = manifest.parts[i];
+        for (let attempt = 0; ; attempt++) {
+            const res = await requestWithRetry(ctx, `${API}/repos/${ctx.owner}/${ctx.repo}/git/blobs/${part.sha}`, 'GET', {
+                headers: headersFor(ctx.token, { Accept: 'application/vnd.github.raw' }),
+                binary: true,
+            });
+            if (res.status !== 200) throw await ctx.describeError(`下载第 ${i + 1}/${manifest.parts.length} 片`, res);
+            let buffer: ArrayBuffer;
+            try {
+                buffer = await res.arrayBuffer(loaded => {
+                    onProgress?.(Math.min(98, Math.floor(2 + ((before + loaded) / manifest.size) * 96)));
+                });
+            } catch (error) {
+                // 一片下到一半断网：只重下这一片，前面的不用重来。
+                if (attempt >= MAX_ATTEMPTS - 1 || !looksLikeNetworkError(error)) throw error;
+                await sleep(750 * 2 ** attempt);
+                continue;
+            }
+            if (buffer.byteLength !== part.size) {
+                throw new Error(`GitHub 备份分片大小不符（应为 ${part.size} 字节，实际 ${buffer.byteLength} 字节）。`);
+            }
+            return buffer;
         }
-        buffers.push(buffer);
-        done += buffer.byteLength;
-        onProgress?.(Math.min(98, Math.floor(2 + (done / manifest.size) * 96)));
+    };
+
+    const sink = await openDownloadSink(manifest.size);
+    try {
+        let done = 0;
+        for (let i = 0; i < manifest.parts.length; i++) {
+            const buffer = await fetchPart(i, done);
+            await sink.append(buffer);
+            done += buffer.byteLength;
+            onProgress?.(Math.min(98, Math.floor(2 + (done / manifest.size) * 96)));
+        }
+        const blob = await sink.finish();
+        onProgress?.(100);
+        return blob;
+    } catch (error) {
+        await sink.abort();
+        throw error;
     }
-    onProgress?.(100);
-    return new Blob(buffers, { type: 'application/zip' });
 }
 
 export async function deleteGitBackup(ctx: GitBackupContext, file: CloudBackupFile): Promise<boolean> {

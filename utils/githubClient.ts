@@ -30,6 +30,7 @@ import {
     uploadGitBackup,
     type GitBackupContext,
 } from './githubGitBackup';
+import { openDownloadSink } from './emDownloadSink'; // [EM: restore-streaming]
 // [EM-END: github-git-backup]
 
 const API_HOST = 'https://api.github.com';
@@ -1076,9 +1077,9 @@ export const downloadBackup = async (
         throw new Error('这个备份缺少有效的 GitHub 附件标识，请刷新备份列表后重试。');
     }
 
+    const sink = await openDownloadSink(Math.max(0, Number(file.size) || 0)); // [EM: restore-streaming]
     try {
         onProgress?.(2);
-        const buffers: ArrayBuffer[] = [];
         let downloadedBytes = 0;
         const totalBytes = Math.max(0, Number(file.size) || 0);
         const span = 96 / assetIds.length;
@@ -1090,15 +1091,17 @@ export const downloadBackup = async (
                     onProgress?.(Math.min(98, Math.max(2, Math.floor(2 + byteFraction * 96))));
                 }
             });
-            buffers.push(buf);
+            await sink.append(buf); // [EM: restore-streaming]
             downloadedBytes += buf.byteLength;
             onProgress?.(totalBytes > 0
                 ? Math.min(99, Math.floor(2 + Math.min(1, downloadedBytes / totalBytes) * 96))
                 : Math.min(99, Math.floor(2 + (i + 1) * span)));
         }
+        const blob = await sink.finish(); // [EM: restore-streaming]
         onProgress?.(100);
-        return new Blob(buffers, { type: 'application/zip' });
+        return blob;
     } catch (error: any) {
+        await sink.abort(); // [EM: restore-streaming]
         if (
             !shouldUseGithubProxy(config)
             && !isNative()

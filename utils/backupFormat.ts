@@ -18,6 +18,8 @@
 // 为什么单根 data.json 会崩：对单个超大数组或整包做 JSON.stringify，文本长度逼近 JS
 // 单字符串 ~512M（2^29）上限会确定性抛 RangeError。分片后每片字符串长度有界，永不触上限。
 
+import { LazyRows } from './emLazyRows'; // [EM: restore-streaming]
+
 export const BACKUP_FORMAT_VERSION = 3;
 
 /** 读端接受的版本：v2（令牌已解析成 data:）与 v3（令牌 + blobs/* 旁路）分片布局相同。 */
@@ -75,6 +77,8 @@ export interface ZipFileReader {
     file(name: string): {
         async(type: 'string'): Promise<string>;
         async(type: 'uint8array'): Promise<Uint8Array>;
+        blob?(): Promise<Blob>; // [EM: restore-streaming]
+        verify?(): Promise<void>; // [EM: restore-streaming]
     } | null;
 }
 
@@ -271,6 +275,12 @@ export interface AssembleV2Options {
     onYield?: () => Promise<void>;
     /** 进度回调：当前字段、已处理字段序号、字段总数 */
     onShardProgress?: (field: string, fieldIndex: number, fieldTotal: number) => void;
+    // [EM-START: restore-streaming]
+    /** 这些表只核对、不留在内存里，data[field] 给一个 LazyRows，写库时再一片一片读。 */
+    lazyFields?: ReadonlySet<string>;
+    /** 核对 lazy 表时要留下的行，见 emLazyRows。 */
+    keepRow?: (field: string, row: any) => boolean;
+    // [EM-END: restore-streaming]
 }
 
 /**
@@ -327,6 +337,11 @@ export async function assembleV2Backup(
         const field = fields[fi];
         const { parts, count } = stores[field];
         const arr: any[] = [];
+        // [EM-START: restore-streaming]
+        const lazy = options.lazyFields?.has(field) ?? false;
+        const kept: any[] = [];
+        let seen = 0;
+        // [EM-END: restore-streaming]
         for (let p = 0; p < parts; p++) {
             const name = shardFileName(field, p);
             let str = await zip.file(name)!.async('string');
@@ -340,16 +355,28 @@ export async function assembleV2Backup(
             if (!Array.isArray(chunk)) {
                 throw new Error(`损坏的备份包：${name} 不是数组，已中止导入（数据未改动）。`);
             }
-            for (const item of chunk) arr.push(item);
+            // [EM-START: restore-streaming]
+            seen += chunk.length;
+            if (lazy) { for (const item of chunk) if (options.keepRow?.(field, item)) kept.push(item); }
+            else for (const item of chunk) arr.push(item);
+            // [EM-END: restore-streaming]
             if (options.onYield) await options.onYield();
         }
-        if (arr.length !== count) {
+        if (seen !== count) {
             throw new Error(
-                `损坏的备份包：${field} 实际拼出 ${arr.length} 条、manifest 声明 ${count} 条，对不上，` +
+                `损坏的备份包：${field} 实际拼出 ${seen} 条、manifest 声明 ${count} 条，对不上，` +
                 `已中止导入（数据未改动）。`,
             );
         }
-        data[field] = arr;
+        // [EM-START: restore-streaming]
+        data[field] = lazy
+            ? new LazyRows(count, async function* () {
+                for (let p = 0; p < parts; p++) {
+                    yield JSON.parse(await zip.file(shardFileName(field, p))!.async('string'));
+                }
+            }, kept)
+            : arr;
+        // [EM-END: restore-streaming]
         options.onShardProgress?.(field, fi, fields.length);
     }
 
@@ -367,15 +394,21 @@ export async function assembleV2Backup(
         } catch {
             throw new Error('损坏的备份包：memory_vectors.index.json 解析失败，已中止导入（数据未改动）。');
         }
-        const bin = await binFile.async('uint8array');
+        // [EM-START: restore-streaming] 能按需读时，向量 bin 留在包里，写一批切一批
+        const lazyVectors = options.lazyFields?.has('memoryVectors') && binFile.blob;
+        await binFile.verify?.();
+        const binBlob = lazyVectors ? await binFile.blob!() : null;
+        const bin = binBlob ? null : await binFile.async('uint8array');
+        const binLength = binBlob ? binBlob.size : bin!.byteLength;
+        // [EM-END: restore-streaming]
         if (!Array.isArray(index) || index.length !== manifest.vectors.count) {
             throw new Error('损坏的备份包：向量条数与 manifest 不符，已中止导入（数据未改动）。');
         }
-        if (bin.byteLength !== manifest.vectors.byteLength) {
+        if (binLength !== manifest.vectors.byteLength) {
             throw new Error('损坏的备份包：向量 bin 字节数与 manifest 不符，已中止导入（数据未改动）。');
         }
         const okInt = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
-        const vectors = index.map((e) => {
+        const checkEntry = (e: VectorIndexEntry) => { // [EM: restore-streaming] 校验拆出来，两条路共用
             // 偏移/长度/维度必须是非负安全整数，且字节区间落在 bin 内。少了这道校验，坏 byteOffset
             // 会被 Uint8Array.slice() 钳制成空/截断的字节（不报错），组装照样过，importFullData 清旧
             // 存新 → 本该 abort 的损坏变成丢数据。这里把它挡在写库前（也顺带抓自家 offset 算错的 bug）。
@@ -385,12 +418,29 @@ export async function assembleV2Backup(
             if (e.byteLength !== e.dimensions * 4) {
                 throw new Error(`损坏的备份包：向量 ${e.memoryId} 的字节数与维度对不上，已中止导入（数据未改动）。`);
             }
-            if (e.byteOffset + e.byteLength > bin.byteLength) {
+            if (e.byteOffset + e.byteLength > binLength) {
                 throw new Error(`损坏的备份包：向量 ${e.memoryId} 的字节区间越过 bin 末尾，已中止导入（数据未改动）。`);
             }
+        };
+        index.forEach(checkEntry);
+        // [EM-START: restore-streaming]
+        if (binBlob) {
+            data.memoryVectors = new LazyRows(index.length, async function* () {
+                for (let i = 0; i < index.length; i += 200) {
+                    yield await Promise.all(index.slice(i, i + 200).map(async e => ({
+                        memoryId: e.memoryId, charId: e.charId, dimensions: e.dimensions, model: e.model,
+                        vector: new Uint8Array(await binBlob.slice(e.byteOffset, e.byteOffset + e.byteLength).arrayBuffer()),
+                    })));
+                }
+            });
+            options.onShardProgress?.('memoryVectors', fields.length, fields.length + 1);
+            return data;
+        }
+        // [EM-END: restore-streaming]
+        const vectors = index.map((e) => {
             // slice 切出独立 buffer（不是 subarray 视图）：否则 IndexedDB 结构化克隆会把整根 bin
             // 给每条向量各复制一遍。importFullData 的 memory_vectors 段对 Uint8Array 形态原样存。
-            const vector = bin.slice(e.byteOffset, e.byteOffset + e.byteLength);
+            const vector = bin!.slice(e.byteOffset, e.byteOffset + e.byteLength);
             if (vector.byteLength !== e.byteLength) {
                 throw new Error(`损坏的备份包：向量 ${e.memoryId} 切片长度异常，已中止导入（数据未改动）。`);
             }

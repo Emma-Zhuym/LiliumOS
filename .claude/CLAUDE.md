@@ -79,7 +79,7 @@ LiliumOS 和 SullyOS 早就各走各的了（git 认的合并基线停在 2026-0
 ### 吸收后必跑自检
 
 ```bash
-bash scripts/check-em-patches.sh   # 当前 507 项锚点检查，红了就是功能被冲掉
+bash scripts/check-em-patches.sh   # 当前 514 项锚点检查，红了就是功能被冲掉
 pnpm vitest run                    # 单元测试
 ```
 
@@ -584,6 +584,7 @@ if (m.type === 'interaction' && m.metadata?.kind === 'notion_diary_nudge') {
 - 世界书 `groupDisabled`（整组）和 `disable`（条目）是两回事；新增会带世界书的生成入口要传 `worldbookScene`，不传算「其他」
 - Claude 直连在 fetch 出口转换（`server/agent-backend/anthropic.mjs`，浏览器和 mini 共用，别引入 Node 专用模块）；`api.anthropic.com` 或以 `/messages` 结尾的地址才走
 - 见面「先放着」只在内存（`emSuspendedDate.ts`）；「保存并离开」才算结束
+- **恢复备份不把整包搬进内存**（哨兵 `restore-streaming`）：`emZipDirectory` 只读目录，`LAZY_BACKUP_FIELDS` 里的表先核对、写的时候再读；往这个名单加表前确认没人直接遍历它。别换回 `JSZip.loadAsync(file)`
 - 主库加表要在 `utils/storageCategories.ts` 登记；往 `assets` 表放开机要用的东西，要加进 `DB.getBootAssets`
 
 ## 点子和待办往哪写

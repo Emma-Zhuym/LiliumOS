@@ -22,6 +22,7 @@ import { exportWorldHomeLocal, importWorldHomeLocal } from './worldHome/localBac
 import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBackup';
 import { VOICE_FAVORITES_INDEX_ASSET_ID, validateVoiceFavoriteIndex } from './voiceFavorites'; // [EM: text-voice-favorites]
 import { CONTENT_FAVORITES_INDEX_ASSET_ID, validateContentFavoritesIndex } from './contentFavorites'; // [EM: text-content-favorites]
+import { isLazyRows, rowsForCheck } from './emLazyRows'; // [EM: restore-streaming]
 
 const DB_NAME = 'AetherOS_Data';
 // v67：两条并行线各自用掉了 v65/v66（A线: blob_assets + 生活记录；B线: room_plates 门牌 + digest_reports 消化日志），
@@ -3558,7 +3559,7 @@ export const DB = {
       const storyVariantsToRestore = data.storyVariants ?? [];
       if (data.storyVariants !== undefined) {
           const { validateStoryVariantBackup } = await import('./storyVariantStore');
-          validateStoryVariantBackup(data.storyVariants, data.messages);
+          validateStoryVariantBackup(data.storyVariants, rowsForCheck(data.messages)); // [EM: restore-streaming]
           if (!data.messages && data.storyVariants.some(row => row.kind === 'run' && row.interactionsUsed > 0)) throw new Error('异格备份缺少对应正文');
       }
       const db = await openDB();
@@ -3743,17 +3744,30 @@ export const DB = {
           storeName: string,
           items: any[] | undefined | null,
           label: string,
-          restoreAssets = true
-      ) => {
+          restoreAssets = true,
+          progress?: { offset: number; total: number } // [EM: restore-streaming]
+      ): Promise<void> => {
           if (!hasStore(storeName) || !items || items.length === 0) return;
 
+          // [EM-START: restore-streaming] 还留在备份包里的表：读一片写一片
+          if (isLazyRows(items)) {
+              let done = 0;
+              for await (const rows of (items as any).batches()) {
+                  await putItems(storeName, rows, label, restoreAssets, { offset: done, total: (items as any).length });
+                  done += rows.length;
+              }
+              return;
+          }
+          // [EM-END: restore-streaming]
           const CHUNK_SIZE = 50;
           const total = items.length;
+          const offset = progress?.offset ?? 0; // [EM: restore-streaming]
+          const grandTotal = progress?.total ?? total; // [EM: restore-streaming]
           for (let i = 0; i < total; i += CHUNK_SIZE) {
               const end = Math.min(i + CHUNK_SIZE, total);
               const chunk = items.slice(i, end).filter(Boolean);
               if (chunk.length === 0) {
-                  report(label, 'items', end, total);
+                  report(label, 'items', offset + end, grandTotal);
                   continue;
               }
               await beforeWrite(chunk, label, restoreAssets);
@@ -3763,7 +3777,7 @@ export const DB = {
               for (let j = i; j < end; j++) {
                   (items as any[])[j] = undefined;
               }
-              report(label, 'items', end, total);
+              report(label, 'items', offset + end, grandTotal);
           }
       };
 
@@ -4107,6 +4121,21 @@ export const DB = {
               return;
           }
           await clearStore('memory_vectors');
+          // [EM-START: restore-streaming]
+          if (isLazyRows(data.memoryVectors)) {
+              const rows = data.memoryVectors as any;
+              let done = 0;
+              for await (const batch of rows.batches()) {
+                  const normalized = batch.filter(Boolean).map((v: any) => Array.isArray(v.vector)
+                      ? { ...v, vector: new Uint8Array(new Float32Array(v.vector).buffer) } : v);
+                  await withStore('memory_vectors', store => { normalized.forEach((item: any) => store.put(item)); });
+                  done += batch.length;
+                  report('记忆向量', 'items', done, rows.length);
+              }
+              data.memoryVectors = undefined as any;
+              return;
+          }
+          // [EM-END: restore-streaming]
           const CHUNK_SIZE = 50;
           const total = data.memoryVectors.length;
           for (let i = 0; i < total; i += CHUNK_SIZE) {
