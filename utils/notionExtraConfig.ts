@@ -75,13 +75,3 @@ export function dedupeNotionReadNoteRows(list: NotionExtraDatabase[]): NotionExt
     return out;
 }
 
-/** 额外库排序：READ_NOTE 优先（与旧版「先处理读笔记」一致） */
-export function sortExtraDatabasesForProcessing(list: NotionExtraDatabase[]): NotionExtraDatabase[] {
-    return [...list].sort((a, b) => {
-        const ta = normalizeNotionExtraTag(a.tag);
-        const tb = normalizeNotionExtraTag(b.tag);
-        if (ta === NOTION_USER_NOTES_TAG && tb !== NOTION_USER_NOTES_TAG) return -1;
-        if (tb === NOTION_USER_NOTES_TAG && ta !== NOTION_USER_NOTES_TAG) return 1;
-        return 0;
-    });
-}

@@ -209,8 +209,6 @@ export async function generatePixelChar(config: PixelCharConfig): Promise<string
 // ─── 缓存（同步读取） ────────────────────────────────
 
 const _cache = new Map<string, string>();
-const _pending = new Map<string, Promise<string>>();
-const _listeners = new Set<() => void>();
 
 function keyOf(cfg: PixelCharConfig): string {
   if (cfg.customSprite) return `custom:${cfg.customSprite.length}:${cfg.customSprite.slice(-32)}`;
@@ -220,38 +218,6 @@ function keyOf(cfg: PixelCharConfig): string {
     outfitColor: cfg.outfitColor, outfitColor2: cfg.outfitColor2,
     customPixels: cfg.customPixels || null,
   });
-}
-
-const TRANSPARENT_PX =
-  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-
-/** 订阅缓存更新，用于触发 React 重渲染 */
-export function onPixelCharCacheUpdate(cb: () => void): () => void {
-  _listeners.add(cb);
-  return () => { _listeners.delete(cb); };
-}
-
-/**
- * 同步读取缓存版本。若未缓存则立刻返回透明占位图并异步生成，生成完成后通知订阅者。
- */
-export function getCachedPixelChar(config: PixelCharConfig): string {
-  if (config.customSprite) return config.customSprite;
-  const k = keyOf(config);
-  const hit = _cache.get(k);
-  if (hit) return hit;
-  if (!_pending.has(k)) {
-    const task = generatePixelChar(config).then(uri => {
-      _cache.set(k, uri);
-      _pending.delete(k);
-      _listeners.forEach(cb => { try { cb(); } catch {} });
-      return uri;
-    }).catch(err => {
-      _pending.delete(k);
-      throw err;
-    });
-    _pending.set(k, task);
-  }
-  return TRANSPARENT_PX;
 }
 
 /** 异步获取并写入缓存 */

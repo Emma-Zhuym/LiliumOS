@@ -7,8 +7,6 @@ import { resolveCharacterApiConfig } from './characterApi';
 import { getStoryVariantOption, type StoryVariantOptionDefinition } from './storyVariantCatalog';
 import { StoryVariantStore } from './storyVariantStore';
 export const STORY_VARIANT_MAX_INTERACTIONS = 50;
-export const STORY_VARIANT_MESSAGE_SOURCE = 'story_variant';
-export const loadStoryVariantSimulationMessages = (runId: string) => StoryVariantStore.messages(runId);
 
 const requestsInFlight = new Set<string>();
 async function withRequestLock<T>(key: string, run: () => Promise<T>): Promise<T> {
@@ -139,9 +137,6 @@ export const parseStoryVariantIdentityProfile = (raw: string): StoryVariantIdent
     }
     return null;
 };
-
-/** 推演正文借用 messages 表，但使用实例专属伪角色 ID，永远不会进入原角色私聊。 */
-export const getStoryVariantSimulationThreadId = (runId: string) => `story-variant:${runId}`;
 
 const archiveDate = (timestamp?: number) => timestamp
     ? new Date(timestamp).toISOString().replace('T', ' ').slice(0, 19) + ' UTC'
@@ -413,9 +408,6 @@ ${STORY_VARIANT_NARRATIVE_RULES}
   "openingLine": "角色当面说出的第一句话，只写台词，避免把下一步的责任交给用户",
   "playerPrompt": "一个可参与也可忽略的自然回应入口，不是用户必须完成的指令"
 }`;
-
-/** 暂时保留旧导出名，避免外部调用在升级期间失效。 */
-export const buildStoryVariantSimulationRequest = buildStoryVariantIdentityForgeRequest;
 
 export const buildStoryVariantIdentityRuntimePrompt = (card: StoryVariantIdentityCard, run?: StoryVariantSimulationRun) => {
     const worldline = resolveStoryVariantWorldlineProfile(card);

@@ -3,7 +3,6 @@ import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import VoiceFavoritesList from '../components/chat/VoiceFavoritesList';
 import VoiceFavoriteActionSheet from '../components/voice/VoiceFavoriteActionSheet';
 import { useVoiceFavoriteMenu, type VoiceFavoriteTarget } from '../hooks/useVoiceFavoriteMenu';
 import { useVoiceFavoriteGesture } from '../hooks/useVoiceFavoriteGesture';
@@ -33,58 +32,6 @@ beforeEach(() => {
     container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container);
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
-const renderList = async (query = '') => { await act(async () => { root.render(React.createElement(VoiceFavoritesList, { query })); }); };
-
-describe('voice archive reading without synthesis', () => {
-    it('reads text-only and omitted-audio entries, preserving paragraphs and the user speaker', async () => {
-        vi.mocked(listVoiceFavorites).mockResolvedValue([item({ speakerRole: 'user', speakerName: 'Emma' }), item({ id: 'v2', audioState: 'omitted' })]);
-        await renderList();
-        expect(container.textContent).toContain('Emma · 你');
-        expect(container.textContent).toContain('保留第一行\n保留第二行');
-        expect(container.textContent).toContain('文字备份未包含音频');
-        expect(container.querySelector('button[aria-label="播放收藏音频"]')).toBeNull();
-        act(() => container.querySelector('article p')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-        expect(network).not.toHaveBeenCalled(); expect(AudioMock).not.toHaveBeenCalled(); expect(getVoiceFavoriteBlob).not.toHaveBeenCalled();
-    });
-    it('reports a missing saved attachment and keeps text readable without generating it', async () => {
-        vi.mocked(listVoiceFavorites).mockResolvedValue([item({ audioState: 'stored' })]);
-        await renderList();
-        await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="播放收藏音频"]')!.click());
-        expect(container.querySelector('[role="alert"]')?.textContent).toContain('文字仍已保存');
-        expect(container.textContent).toContain('保留第二行');
-        expect(network).not.toHaveBeenCalled(); expect(AudioMock).not.toHaveBeenCalled();
-    });
-    it('does not start a pending audio read after leaving the archive', async () => {
-        vi.mocked(listVoiceFavorites).mockResolvedValue([item({ audioState: 'stored' })]);
-        let resolve!: (value: Blob) => void;
-        vi.mocked(getVoiceFavoriteBlob).mockReturnValue(new Promise(done => { resolve = done; }));
-        await renderList();
-        act(() => container.querySelector<HTMLButtonElement>('button[aria-label="播放收藏音频"]')!.click());
-        act(() => root.render(null));
-        await act(async () => resolve(new Blob(['existing audio'])));
-        expect(AudioMock).not.toHaveBeenCalled();
-    });
-    it('does not play a late attachment after the favorite was removed', async () => {
-        vi.mocked(listVoiceFavorites).mockResolvedValue([item({ audioState: 'stored' })]);
-        let resolve!: (value: Blob) => void;
-        vi.mocked(getVoiceFavoriteBlob).mockReturnValue(new Promise(done => { resolve = done; }));
-        await renderList();
-        act(() => container.querySelector<HTMLButtonElement>('button[aria-label="播放收藏音频"]')!.click());
-        vi.mocked(listVoiceFavorites).mockResolvedValue([]);
-        await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="取消语音收藏"]')!.click());
-        await act(async () => resolve(new Blob(['existing audio'])));
-        expect(AudioMock).not.toHaveBeenCalled();
-    });
-    it('shows read failures and removes only the selected voice entry', async () => {
-        vi.mocked(listVoiceFavorites).mockRejectedValueOnce(new Error('索引读取失败')).mockResolvedValue([item()]);
-        await renderList();
-        expect(container.querySelector('[role="alert"]')?.textContent).toContain('索引读取失败');
-        await act(async () => container.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
-        await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="取消语音收藏"]')!.click());
-        expect(removeVoiceFavoriteById).toHaveBeenCalledWith('v1');
-        expect(network).not.toHaveBeenCalled(); expect(AudioMock).not.toHaveBeenCalled();
-    });
-});
 
 describe('voice archive menu', () => {
     let menu!: ReturnType<typeof useVoiceFavoriteMenu>;

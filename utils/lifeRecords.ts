@@ -49,8 +49,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** b - a 的整天数（a、b 均为 YYYY-MM-DD） */
 const diffDays = (a: string, b: string): number => Math.round((parseDate(b) - parseDate(a)) / DAY_MS);
 const addDays = (s: string, n: number): string => addLocalDays(s, n);
-/** 面板日历等 UI 侧复用的日期工具 */
-export const lifeDiffDays = diffDays;
 export const lifeAddDays = addDays;
 const fmtCN = (s: string): string => {
     const [, m, d] = s.split('-');

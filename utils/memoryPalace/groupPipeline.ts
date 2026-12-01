@@ -44,11 +44,6 @@ function setLastProcessedGroupId(groupId: string, msgId: number): void {
     try { localStorage.setItem(LAST_MSG_KEY_GROUP(groupId), String(msgId)); } catch {}
 }
 
-/** 对外只读包装：群记忆宫殿处理到的最后一条消息 id（成员记忆状态面板展示进度用） */
-export function getGroupMemoryPalaceHighWaterMark(groupId: string): number {
-    return getLastProcessedGroupId(groupId);
-}
-
 /** 全局记忆宫殿配置（自己读 localStorage，不调 pipeline.ts 的私有 getter） */
 function readGlobalMemoryPalaceConfig(): {
     embedding?: EmbeddingConfig;

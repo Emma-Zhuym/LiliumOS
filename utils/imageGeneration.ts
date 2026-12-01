@@ -8,11 +8,6 @@ import { dataUrlToBlob, getBlobForRef, isBlobRef } from './blobRef';
 import { getProxyWorkerUrl } from './proxyWorker';
 import { recordApiCall, type ApiCallMeta } from './apiCallLog';
 
-export const DEFAULT_IMAGE_GENERATION_CONFIG: Required<Pick<ImageGenerationApiConfig, 'provider' | 'useCharacterReference'>> = {
-  provider: 'pollinations-free',
-  useCharacterReference: true,
-};
-
 export interface ResolvedImageGenerationConfig {
   provider: ImageGenerationProvider;
   baseUrl: string;

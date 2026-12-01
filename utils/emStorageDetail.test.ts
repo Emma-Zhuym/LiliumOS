@@ -37,6 +37,21 @@ describe('只清看过的', () => {
     });
 });
 
+describe('多余的一份 / 只剩这一份', () => {
+    it('跟在用的一个字节不差才算多余，大小一样内容不同的不算', async () => {
+        const real: Record<string, Blob> = {
+            img_used: new Blob(['same!']), img_twin: new Blob(['same!']), img_other: new Blob(['diff!']), img_alone: new Blob(['longer one']), img_alone2: new Blob(['longer one']),
+        };
+        for (const id of Object.keys(real)) await DB.putBlobAsset(id, real[id]);
+        vi.spyOn(DB, 'getBlobAsset').mockImplementation(async id => real[id] ?? null);
+        await put('characters', [{ id: 'c', avatar: 'blobref:img_used' }]);
+        const p = await previewBlobCleanup();
+        expect(p.twins).toEqual(['img_twin']);
+        // 两份没人用的彼此一样，也不能两份都当多余
+        expect(p.orphan.ids.sort()).toEqual(['img_alone', 'img_alone2', 'img_other', 'img_twin']);
+    });
+});
+
 describe('记忆拆开数', () => {
     it('条数准（跨页也准），连线按种类数，断了头的单独数', async () => {
         await put('memory_nodes', [{ id: 'a' }, { id: 'b' }]);

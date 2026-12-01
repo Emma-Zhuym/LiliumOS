@@ -2418,15 +2418,6 @@ export interface ShopStaff {
     scale?: number; // Display scale (0.4-2)
 }
 
-export interface ShopRecipe {
-    id: string;
-    name: string;
-    icon: string;
-    cost: number; // AP cost to unlock
-    appeal: number; // Contribution to shop appeal
-    isUnlocked: boolean;
-}
-
 export interface BankConfig {
     dailyBudget: number;
     currencySymbol: string;

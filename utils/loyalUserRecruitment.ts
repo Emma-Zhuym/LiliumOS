@@ -85,12 +85,6 @@ export function writeLoyalRecruitmentAttempt(attempt: LoyalRecruitmentAttempt): 
     window.dispatchEvent(new CustomEvent(LOYAL_RECRUITMENT_EVENT, { detail: attempt }));
 }
 
-export function shouldShowLoyalRecruitment(): boolean {
-    if (Date.now() < LOYAL_RECRUITMENT_CUTOFF_AT) return false;
-    const attempt = readLoyalRecruitmentAttempt();
-    return !attempt || attempt.status === 'qualified_pending_qq' || attempt.status === 'passed_pending';
-}
-
 export function resetLoyalRecruitmentForTesting(): void {
     try {
         localStorage.removeItem(LOYAL_RECRUITMENT_ATTEMPT_KEY);

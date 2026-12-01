@@ -12,8 +12,6 @@ import {
 import type { AvatarPerformanceCue } from './avatarPerformance';
 import { extractContent, safeFetchJson } from './safeApi';
 
-export type CompanionPerformanceSentence = AvatarPerformanceSentence;
-
 /** The spoken text owns the timeline: one deterministic beat per sentence. */
 export const splitCompanionPerformanceSentences = splitAvatarPerformanceSentences;
 

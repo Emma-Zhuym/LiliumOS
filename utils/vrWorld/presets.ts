@@ -112,4 +112,3 @@ export const WRITING_PRESETS: WritingPreset[] = [
     },
 ];
 
-export const getPreset = (key: string): WritingPreset | undefined => WRITING_PRESETS.find(p => p.key === key);

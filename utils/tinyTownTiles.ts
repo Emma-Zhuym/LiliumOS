@@ -588,24 +588,3 @@ export function houseForFamily(emoji: string): keyof TileSet {
     }
 }
 
-export function decorForEmoji(emoji: string): keyof TileSet | null {
-    switch (emoji) {
-        case '🌲': case '🌳': return 'treePine';
-        case '🪑': return 'flowers';
-        case '🚗': return 'path';
-        case '💡': return 'bridge';
-        case '🌿': return 'bush';
-        default: return null;
-    }
-}
-
-export function buildingTileKey(type: string): keyof TileSet {
-    switch (type) {
-        case 'cafe':      return 'farmPlot';
-        case 'club':      return 'mineEntrance';
-        case 'park':      return 'fishpond';
-        case 'market':    return 'market';
-        case 'office':    return 'workshop';
-        default: return 'houseLarge';
-    }
-}

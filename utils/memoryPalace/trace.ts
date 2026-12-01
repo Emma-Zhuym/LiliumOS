@@ -13,13 +13,6 @@ import type { ConversationEngagementAnalysis } from './conversationEngagement';
  */
 export const RECALL_PIPELINE_VERSION = 'context-m3.1';
 
-export const DEFAULT_MEMORY_PALACE_FEATURE_FLAGS: MemoryPalaceFeatureFlags = Object.freeze({
-    recallRouter: false,
-    interactionAdaptation: false,
-    deepEngagement: false,
-    epistemicState: false,
-});
-
 export type RecallEntryPoint =
     | 'chat_app'
 

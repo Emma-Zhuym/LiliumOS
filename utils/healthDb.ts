@@ -143,35 +143,12 @@ export async function getEventsByDate(date: string): Promise<HealthEvent[]> {
   return all;
 }
 
-/** 获取一段时间范围内的全部事件（包含边界） */
-export async function getEventsByDateRange(
-  startDate: string,
-  endDate: string,
-): Promise<HealthEvent[]> {
-  const db = await openHealthDB();
-  const all = await tx<HealthEvent[]>(db, 'readonly', store =>
-    store.index('date').getAll(IDBKeyRange.bound(startDate, endDate))
-  );
-  db.close();
-  return all;
-}
-
 /** 获取全部事件（用于 cycleCalc 等全量计算） */
 export async function getAllHealthEvents(): Promise<HealthEvent[]> {
   const db = await openHealthDB();
   const all = await tx<HealthEvent[]>(db, 'readonly', store => store.getAll());
   db.close();
   return all;
-}
-
-/** 获取某类型的全部事件，按 date 升序 */
-export async function getEventsByType(type: HealthEventType): Promise<HealthEvent[]> {
-  const db = await openHealthDB();
-  const all = await tx<HealthEvent[]>(db, 'readonly', store =>
-    store.index('type').getAll(type)
-  );
-  db.close();
-  return all.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /** 构建 eventMap：{ 'YYYY-MM-DD': HealthEvent[] } */

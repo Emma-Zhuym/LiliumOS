@@ -596,25 +596,6 @@ export const flushSnapshotUpload = async (
 };
 
 /**
- * 打开 App 时补收一次。
- *
- * 全程静默：没配对、后端休眠、网络不通都直接返回，不弹错、不打日志噪音——后台服务不在线
- * 是正常状态，不是故障。返回收到的消息供调用方展示。
- */
-export const syncAgentInbox = async (): Promise<AgentMessage[]> => {
-    if (!isAgentPaired()) return [];
-    try {
-        const messages = await AgentBackend.inbox();
-        if (messages.length > 0) {
-            await AgentBackend.ackInbox(messages.map(message => message.messageId));
-        }
-        return messages;
-    } catch {
-        return [];
-    }
-};
-
-/**
  * 心跳消息在信箱里最多等多久还往聊天送。
  *
  * 原来是 6 小时（后端 `staleAfter`），2026-10-25 栽了：凌晨一点多陆时的心跳推了通知，早上打开 App

@@ -193,15 +193,6 @@ export async function refreshCoarseLocation(): Promise<LocationAwarenessState> {
   return next;
 }
 
-export async function addZoneAtCurrentPosition(
-  kind: LocationZoneKind,
-  name: string,
-  radiusMeters: number,
-): Promise<LocationAwarenessState> {
-  const position = await getCurrentPositionSmart();
-  return addLocationZone(kind, name, radiusMeters, position);
-}
-
 export function addLocationZone(
   kind: LocationZoneKind,
   name: string,

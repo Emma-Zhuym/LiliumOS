@@ -79,5 +79,3 @@ export function stripSensitiveCardFields<T extends Record<string, any>>(data: T)
   return clone as T;
 }
 
-/** 供类型收窄用：CharacterProfile 上被剥离掉的键。 */
-export type StrippedCardField = Extract<keyof CharacterProfile, typeof CARD_STRIPPED_FIELDS[number]>;

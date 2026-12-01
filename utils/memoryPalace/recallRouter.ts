@@ -554,12 +554,3 @@ export async function runLightRecallRouter(
     }
 }
 
-export function summarizeRecallPlan(plan: RecallPlan): RecallRouterPlanTrace {
-    return {
-        route: plan.route,
-        confidence: plan.confidence,
-        queryCount: plan.queries.length,
-        scopes: [...new Set(plan.queries.map(query => query.scope))],
-        sources: [...new Set(plan.queries.flatMap(query => query.source ? [query.source] : []))],
-    };
-}

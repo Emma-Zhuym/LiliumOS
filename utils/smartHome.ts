@@ -7,7 +7,6 @@ import {
 } from './mcpClient';
 
 export type SmartHomeDeviceKind = 'light' | 'fan' | 'monitor' | 'scene';
-export type SmartHomeConnectionState = 'online' | 'offline' | 'demo';
 export type SmartHomeRgbColor = [number, number, number];
 export type SmartHomeEnvironmentMetricKey = 'temperature' | 'humidity' | 'co2' | 'pm25' | 'pm10';
 

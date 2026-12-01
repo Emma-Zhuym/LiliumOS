@@ -79,7 +79,7 @@ LiliumOS 和 SullyOS 早就各走各的了（git 认的合并基线停在 2026-0
 ### 吸收后必跑自检
 
 ```bash
-bash scripts/check-em-patches.sh   # 当前 518 项锚点检查，红了就是功能被冲掉
+bash scripts/check-em-patches.sh   # 当前 517 项锚点检查，红了就是功能被冲掉
 pnpm vitest run                    # 单元测试
 ```
 
@@ -184,7 +184,7 @@ EM 的大段提示词（发照片教学、引用教学、Notion日记/飞书/笔
 - 健康/花销摘要由各自 ContextBuilder 注入，代记提示词不要重复灌入
 
 ### 18. Launcher、App 图标与引用气泡
-- `utils/launcherPagination.ts`：首页 12 个（三行）、第二页 pinwheel 8 个、普通页 20 个（五行）
+- 分页与网格全在 `utils/launcherDesktopLayout.ts`（见第 7 节），旧的 `launcherPagination.ts` 2026-12-01 已删
 - Health / Shopping / Map 图标分别为 `Heartbeat` / `Storefront` / `MapPin`
 - `MessageItem.tsx` 的 `sully-message-stack` 保证引用和正文独立宽度；整组方向只看当前消息（用户右、角色左），不能按被引用者决定；`.sully-quote-bubble` 是引用专用 CSS 钩子
 

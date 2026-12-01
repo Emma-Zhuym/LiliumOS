@@ -101,8 +101,6 @@ export const STORY_WORLD_OPTIONS: StoryVariantOptionDefinition[] = STORY_SOURCE.
 
 export const STORY_VARIANT_ALL_OPTIONS = [...STORY_VARIANT_OPTIONS, ...STORY_WORLD_OPTIONS];
 
-export const getStoryVariantOptions = (pool: StoryVariantOptionPool) => pool === 'variant' ? STORY_VARIANT_OPTIONS : STORY_WORLD_OPTIONS;
-
 export const getStoryVariantOption = (id: string) => STORY_VARIANT_ALL_OPTIONS.find(module => module.id === id);
 
 

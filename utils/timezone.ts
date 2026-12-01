@@ -70,10 +70,6 @@ export const nowInTimeZone = (tz?: string, base: Date = new Date()): Date => {
     }
 };
 
-/** 把某个时间戳折算成 `tz` 当地墙上时间对应的时间戳（用于历史消息时间戳显示）。 */
-export const tsInTimeZone = (ts: number, tz?: string): number =>
-    tz ? nowInTimeZone(tz, new Date(ts)).getTime() : ts;
-
 /**
  * `nowInTimeZone` 的逆运算：把一段「角色当地的墙上时间」文本换算回真实时刻。
  *

@@ -100,7 +100,3 @@ const pickSprite = (sprites: Record<string, string>, keys: readonly string[]): s
   return usableSpriteEntries(sprites)[0]?.[1];
 };
 
-export const findCompanionDateSkin = (
-  character: CharacterProfile,
-  outfitId: string,
-): SkinSet | undefined => character.dateSkinSets?.find(skin => skin.id === outfitId);

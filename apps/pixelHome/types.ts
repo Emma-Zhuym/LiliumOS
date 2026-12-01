@@ -132,13 +132,6 @@ export interface DecorationAction {
   ambiance?: string;
 }
 
-export interface DecorationDiff {
-  charId: string;
-  actions: DecorationAction[];
-  summary: string;
-  timestamp: number;
-}
-
 // ─── 视图状态 ─────────────────────────────────────────
 
 export type PixelHomeViewMode = 'map' | 'room' | 'generator' | 'library' | 'charEditor' | 'dive';

@@ -14,8 +14,6 @@ export interface QixiMagpie {
     owner: QixiMagpieOwner;
 }
 
-export type QixiBridgeNode = QixiMagpie;
-
 export interface QixiFinalMagpie {
     name: string;
     line: string;

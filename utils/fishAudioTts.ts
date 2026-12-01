@@ -261,10 +261,6 @@ export const normalizeFishReferenceId = (raw?: string | null): string => {
   return s.split(/[?#\s]/)[0];
 };
 
-/** 该角色能否用鱼声合成（必须有 Key + reference_id）。 */
-export const canSynthesizeFish = (char: CharacterProfile, apiConfig: APIConfig): boolean =>
-  !!resolveFishAudioApiKey(apiConfig) && !!normalizeFishReferenceId(char.voiceProfile?.fishReferenceId);
-
 const isNative = (): boolean => {
   try {
     return Capacitor.isNativePlatform();
@@ -415,13 +411,3 @@ export async function synthesizeSpeechFishDetailed(
   return { url: URL.createObjectURL(blob), blob };
 }
 
-/** 薄封装：只要可播放 URL 时用。 */
-export async function synthesizeSpeechFish(
-  text: string,
-  char: CharacterProfile,
-  apiConfig: APIConfig,
-  options?: { languageBoost?: string; groupId?: string; emotion?: string },
-): Promise<string> {
-  const { url } = await synthesizeSpeechFishDetailed(text, char, apiConfig, options);
-  return url;
-}

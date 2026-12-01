@@ -21,8 +21,6 @@
  * 「晚安」，第二天的早安就被判死。锚在触发时刻的窗口没有这个毛病，任务排了多久都不影响。
  */
 
-export type AmsgExpirePolicy = 'expire' | 'force';
-
 /** 「正在聊天」窗口：触发时刻前后 10 分钟内有真实用户消息就算热聊。 */
 export const ACTIVE_CHAT_WINDOW_MS = 10 * 60_000;
 

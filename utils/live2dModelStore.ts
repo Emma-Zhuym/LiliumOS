@@ -1146,25 +1146,6 @@ export const saveLive2DModelFromZip = async (
   }
 };
 
-/** Restores the stored package into browser Files with the original relative paths. */
-export const loadLive2DModelFiles = async (config: Live2DAvatarConfig): Promise<File[]> => {
-  const packageBlob = await DB.getBlobAsset(config.assetId);
-  if (!packageBlob) throw new Error('Live2D 模型文件已丢失，请重新导入。');
-  const opened = await openStreamingLive2DZip(packageBlob);
-  try {
-    const files: File[] = [];
-    for (const entry of opened.entries) {
-      const path = normalizePath(entry.filename);
-      const file = new File([await extractStreamingZipEntry(entry)], basename(path), { type: mimeForPath(path) });
-      Object.defineProperty(file, 'webkitRelativePath', { configurable: true, value: path });
-      files.push(file);
-    }
-    return files;
-  } finally {
-    await opened.reader.close().catch(() => {});
-  }
-};
-
 const blobToDataUrl = (blob: Blob, mimeType: string): Promise<string> => new Promise((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => resolve(String(reader.result || ''));

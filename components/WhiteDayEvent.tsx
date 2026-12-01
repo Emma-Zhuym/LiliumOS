@@ -37,7 +37,6 @@ export const WHITEDAY_ASSETS = {
 // ============================================================
 // localStorage keys
 // ============================================================
-const WHITEDAY_DISMISSED_KEY = 'sullyos_whiteday_2026_dismissed';
 const WHITEDAY_COMPLETED_KEY = 'sullyos_whiteday_2026_completed';
 export const WHITEDAY_RECORD_KEY = 'whiteday_2026';
 
@@ -152,168 +151,14 @@ const extractJSON = (text: string): any => {
 // ============================================================
 // 判断是否为 Sully 角色
 // ============================================================
-const isSullyChar = (char?: CharacterProfile): boolean => {
-    if (!char) return false;
-    return char.name.toLowerCase().includes('sully');
-};
 
 // ============================================================
 // 初始弹窗（风格与情人节弹窗一致）
 // ============================================================
-interface WhiteDayPopupProps {
-    onView: () => void;
-    onDismiss: () => void;
-    onCheckApi: () => void;
-    sullyName?: string;
-}
-
-const WhiteDayPopup: React.FC<WhiteDayPopupProps> = ({ onView, onDismiss, onCheckApi, sullyName }) => {
-    return (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-amber-200/50 overflow-hidden animate-slide-up">
-                {/* 装饰性背景 */}
-                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-amber-100/60 to-transparent rounded-bl-full pointer-events-none" />
-                <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-orange-50/40 to-transparent rounded-tr-full pointer-events-none" />
-
-                {/* Header */}
-                <div className="pt-8 pb-4 px-6 text-center relative">
-                    <div className="text-4xl mb-3 animate-bounce">🍫</div>
-                    <h2 className="text-lg font-extrabold text-slate-800">{sullyName || 'Sully'}好像有事找你？</h2>
-                    <p className="text-[11px] text-amber-400 mt-1.5 font-medium">2026 White Day Special</p>
-                    <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">想听其他角色的心声？可以在桌面「特别时光」中找到</p>
-                </div>
-
-                {/* Buttons */}
-                <div className="px-6 pb-8 pt-2 space-y-3 relative">
-                    <button
-                        onClick={onView}
-                        className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold rounded-2xl shadow-lg shadow-amber-200 active:scale-95 transition-transform text-sm flex items-center justify-center gap-2"
-                    >
-                        <span>查看</span>
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4"><path fillRule="evenodd" d="M3 10a.75.75 0 0 1 .75-.75h10.638L10.23 5.29a.75.75 0 1 1 1.04-1.08l5.5 5.25a.75.75 0 0 1 0 1.08l-5.5 5.25a.75.75 0 1 1-1.04-1.08l4.158-3.96H3.75A.75.75 0 0 1 3 10Z" clipRule="evenodd" /></svg>
-                    </button>
-
-                    <button
-                        onClick={onCheckApi}
-                        className="w-full py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform text-sm"
-                    >
-                        我先切换API！
-                    </button>
-
-                    <button
-                        onClick={onDismiss}
-                        className="w-full py-2.5 text-slate-400 text-xs font-medium active:scale-95 transition-transform"
-                    >
-                        没兴趣
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-};
 
 // ============================================================
 // API 配置内联组件（白色情人节版）
 // ============================================================
-const WhiteDayApiSetup: React.FC<{ onDone: () => void; onBack: () => void }> = ({ onDone, onBack }) => {
-    const { apiConfig, updateApiConfig, addToast, availableModels, setAvailableModels } = useOS();
-
-    const [localUrl, setLocalUrl] = useState(apiConfig.baseUrl);
-    const [localKey, setLocalKey] = useState(apiConfig.apiKey);
-    const [localModel, setLocalModel] = useState(apiConfig.model);
-    const [isLoadingModels, setIsLoadingModels] = useState(false);
-    const [statusMsg, setStatusMsg] = useState('');
-    const [showModelList, setShowModelList] = useState(false);
-
-    const handleSave = () => {
-        updateApiConfig({ baseUrl: localUrl, apiKey: localKey, model: localModel });
-        setStatusMsg('配置已保存');
-        addToast('API 配置已保存', 'success');
-        setTimeout(() => setStatusMsg(''), 2000);
-    };
-
-    const fetchModels = async () => {
-        if (!localUrl) { setStatusMsg('请先填写 URL'); return; }
-        setIsLoadingModels(true);
-        setStatusMsg('正在连接...');
-        try {
-            const baseUrl = localUrl.replace(/\/+$/, '');
-            const response = await fetch(`${baseUrl}/models`, {
-                method: 'GET',
-                headers: { 'Authorization': `Bearer ${localKey}`, 'Content-Type': 'application/json' }
-            });
-            if (!response.ok) throw new Error(`Status ${response.status}`);
-            const data = await safeResponseJson(response);
-            const list = data.data || data.models || [];
-            if (Array.isArray(list)) {
-                const models = list.map((m: any) => m.id || m);
-                setAvailableModels(models);
-                if (models.length > 0 && !models.includes(localModel)) setLocalModel(models[0]);
-                setStatusMsg(`获取到 ${models.length} 个模型`);
-                setShowModelList(true);
-            } else { setStatusMsg('格式不兼容'); }
-        } catch (error: any) {
-            setStatusMsg('连接失败');
-        } finally {
-            setIsLoadingModels(false);
-        }
-    };
-
-    return (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white/30 overflow-hidden animate-slide-up max-h-[85vh] flex flex-col">
-                <div className="px-6 pt-6 pb-2 text-center shrink-0">
-                    <div className="text-2xl mb-1">🔧</div>
-                    <h3 className="text-lg font-bold text-slate-800">API 配置</h3>
-                    <p className="text-[11px] text-slate-400 mt-1">配置完成后即可查看白色情人节特别活动</p>
-                </div>
-
-                <div className="px-6 py-4 space-y-4 overflow-y-auto no-scrollbar flex-1">
-                    <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">URL</label>
-                        <input type="text" value={localUrl} onChange={(e) => setLocalUrl(e.target.value)} placeholder="https://..." className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
-                    </div>
-                    <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1">Key</label>
-                        <input type="password" value={localKey} onChange={(e) => setLocalKey(e.target.value)} placeholder="sk-..." className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
-                    </div>
-                    <div>
-                        <div className="flex justify-between items-center mb-1.5 pl-1">
-                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Model</label>
-                            <button onClick={fetchModels} disabled={isLoadingModels} className="text-[10px] text-primary font-bold">{isLoadingModels ? 'Fetching...' : '刷新模型列表'}</button>
-                        </div>
-                        <input type="text" value={localModel} onChange={(e) => setLocalModel(e.target.value)} placeholder="gpt-4o-mini" className="w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono focus:bg-white transition-all" />
-
-                        {showModelList && availableModels.length > 0 && (
-                            <div className="mt-2 max-h-32 overflow-y-auto no-scrollbar bg-slate-50 rounded-xl border border-slate-200/60 p-1">
-                                {availableModels.map(m => (
-                                    <button key={m} onClick={() => { setLocalModel(m); setShowModelList(false); }} className={`w-full text-left px-3 py-2 rounded-lg text-xs font-mono ${m === localModel ? 'bg-primary/10 text-primary font-bold' : 'text-slate-600 hover:bg-slate-100'}`}>
-                                        {m}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-
-                    <button onClick={handleSave} className="w-full py-3 rounded-2xl font-bold text-white shadow-lg shadow-primary/20 bg-primary active:scale-95 transition-all">
-                        {statusMsg || '保存配置'}
-                    </button>
-                </div>
-
-                <div className="px-6 pb-6 pt-2 flex gap-3 shrink-0">
-                    <button onClick={onBack} className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform text-sm">
-                        返回
-                    </button>
-                    <button onClick={onDone} className="flex-1 py-3 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold rounded-2xl shadow-lg shadow-amber-200 active:scale-95 transition-transform text-sm">
-                        前往查看 🍫
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
-};
 
 // ============================================================
 // 立绘展示（评阅 / 评价阶段复用）
@@ -2141,43 +1986,4 @@ ${answerSummary}
 // ============================================================
 // Controller（状态机）
 // ============================================================
-interface WhiteDayControllerProps {
-    onClose: () => void;
-}
 
-export const WhiteDayController: React.FC<WhiteDayControllerProps> = ({ onClose }) => {
-    const { characters } = useOS();
-    const [stage, setStage] = useState<'popup' | 'api' | 'session'>('popup');
-
-    // 找到 Sully 角色（弹窗直接进 Sully）
-    const sullyChar = characters.find(c => isSullyChar(c));
-    const sullyId = sullyChar?.id || characters[0]?.id || '';
-
-    const handleDismiss = () => {
-        try { localStorage.setItem(WHITEDAY_DISMISSED_KEY, Date.now().toString()); } catch { /* */ }
-        onClose();
-    };
-
-    if (stage === 'popup') {
-        return (
-            <WhiteDayPopup
-                onView={() => setStage('session')}
-                onDismiss={handleDismiss}
-                onCheckApi={() => setStage('api')}
-                sullyName={sullyChar?.name}
-            />
-        );
-    }
-
-    if (stage === 'api') {
-        return (
-            <WhiteDayApiSetup
-                onDone={() => setStage('session')}
-                onBack={() => setStage('popup')}
-            />
-        );
-    }
-
-    // 从弹窗进入时，直接给 Sully 的 charId，跳过角色选择
-    return <WhiteDaySession charId={sullyId} onClose={onClose} />;
-};

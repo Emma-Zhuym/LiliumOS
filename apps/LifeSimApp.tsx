@@ -56,7 +56,6 @@ import DramaFeed from './lifesim/DramaFeed';
 import RelationsTab from './lifesim/RelationsTab';
 import ActionPanel, { StirAction, AddNpcAction } from './lifesim/ActionPanel';
 import NarrativeReplayOverlay from './lifesim/ReplayOverlay';
-// OfflineRecapOverlay removed
 import GameOverOverlay from './lifesim/GameOverOverlay';
 import LifeSimSettingsPanel from './lifesim/LifeSimSettingsPanel';
 import NPCEditorPanel from './lifesim/NPCEditorPanel';

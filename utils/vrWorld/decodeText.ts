@@ -115,8 +115,3 @@ export function decodeBytes(buf: ArrayBuffer, forced?: string): DecodeResult {
     return { text: new TextDecoder('utf-8').decode(buf), encoding: 'utf-8?' };
 }
 
-/** 直接解码一个 File（读 ArrayBuffer + 识别编码）。 */
-export async function decodeTextFile(file: File, forced?: string): Promise<DecodeResult> {
-    const buf = await file.arrayBuffer();
-    return decodeBytes(buf, forced);
-}

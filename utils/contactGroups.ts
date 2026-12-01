@@ -30,11 +30,6 @@ export const CONTACT_GROUPS: ContactGroupDef[] = [
     { id: 'other', label: '其他', hint: '不好归类，或者不太熟的人' },
 ];
 
-export const CONTACT_GROUP_IDS: ContactGroupId[] = CONTACT_GROUPS.map(group => group.id);
-
-const LABEL_BY_ID = new Map(CONTACT_GROUPS.map(group => [group.id, group.label]));
-export const contactGroupLabel = (id: ContactGroupId): string => LABEL_BY_ID.get(id) ?? '其他';
-
 /** 模型有时会吐中文或近义词，这里都收成固定的 id。认不出就返回 undefined，交给推断。 */
 const ALIASES: Record<string, ContactGroupId> = {
     family: 'family', 家人: 'family', 家庭: 'family', 亲人: 'family', 亲戚: 'family',

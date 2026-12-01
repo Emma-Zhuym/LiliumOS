@@ -100,47 +100,6 @@ export async function handleIntifaceToolCall(
 }
 
 /**
- * 在见面/约会模式里，从流式 chunk 里扫描并剥除 VIBRATE 命令
- *
- * 用法：
- *   const clean = processIntifaceChunk(chunk);   // 替换显示文本
- *
- * 匹配格式：  "VIBRATE": 数字   （ST 插件兼容格式）
- */
-/**
- * 创建一个有状态的 chunk 处理器（每次约会 session 创建一个）。
- * 内部维护 buffer 解决跨 chunk 断裂问题。
- */
-export function createIntifaceChunkProcessor() {
-  let residual = '';
-
-  return function process(chunk: string): string {
-    if (!intifaceClient.connected) return chunk;
-
-    // 拼上上次残留
-    const combined = residual + chunk;
-    residual = '';
-
-    // 如果末尾疑似一个不完整的 "VIBRATE"... 标记（没闭合的数字），
-    // 把可疑部分缓存到 residual，下次补全
-    const tailMatch = combined.match(/"VIBR(?:ATE)?(?:"\s*:\s*\d*)?$/i);
-    let toProcess = combined;
-    if (tailMatch) {
-      residual = tailMatch[0];
-      toProcess = combined.slice(0, -residual.length);
-    }
-
-    const cleaned = toProcess.replace(/"VIBRATE"\s*:\s*(\d+)/gi, (_, num) => {
-      const intensity = Math.max(0, Math.min(100, parseInt(num, 10)));
-      intifaceClient.runPattern(intensity, 'steady').catch(() => {});
-      return '';
-    });
-
-    return cleaned;
-  };
-}
-
-/**
  * 生成注入 API 请求的 control_toy 工具定义
  * 只在设备已连接时调用
  */

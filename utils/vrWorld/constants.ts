@@ -115,17 +115,6 @@ export const VR_SEGMENT_TARGET_CHARS = 400;
 
 // ============ 剧院 / 话剧部门 ============
 
-/** 投稿剧本的固定格式（角色写剧本、用户上传模板、LLM 代写、导演整合都以此为准）。 */
-export const SCRIPT_FORMAT = `【剧本固定格式】
-标题：（剧名）
-简介：（一句话讲这出戏关于什么）
-登场角色：
-- 角色名 / 大致性格（一句话）
-- 角色名 / 大致性格
-（2~5 个角色）
-正文：
-（按"幕"组织。台词写成「角色名：台词」；舞台提示/动作/环境写在圆括号里，如「（灯光暗下）」「（小心翼翼上前一步）」。一出戏 1~3 幕即可，别太长。）`;
-
 /** 用户可下载的空白剧本模板（.txt）。 */
 export const SCRIPT_TEMPLATE = `标题：无名之戏
 简介：用一句话写清这出戏关于什么
@@ -148,29 +137,17 @@ export const SCRIPT_TEMPLATE = `标题：无名之戏
 角色甲：那我就在这儿，等到你给得出理由为止。
 （幕落）`;
 
-/** 编排时可选的"文学风格"预设（润色用）。 */
-export const PLAY_LITERARY_STYLES = ['莎士比亚戏剧腔', '契诃夫式生活流', '荒诞派', '武侠', '黑色幽默', '少年漫热血', '日式物哀', '京味儿话剧'];
-/** 编排时可选的"参考艺术风格"预设。 */
-export const PLAY_ART_STYLES = ['默剧 / 极简', '歌舞剧', '先锋实验', '古典正剧', '街头即兴', '皮影戏', '能剧 / 戏曲'];
 
 /** 演出脚本一拍的发言字数软上限（超过让导演用句号切成多个气泡）。 */
 export const STAGE_BUBBLE_MAX = 40;
 
 // ============ 信号坠落处 / 接龙诗 ============
 
-/**
- * 一本册子的默认规格（发布空白册子时定死，整本通用）。
- * 后端 /poem/current 在没有 open 册子时按这套自动续一本「低电量合唱」。
- */
-export const SIGNAL_BOOKLET_TITLE = '信号坠落处';
-export const SIGNAL_BOOKLET_SUBTITLE = '低电量合唱';
 /** 一本册子写满多少首诗算完成。 */
 export const SIGNAL_POEMS_PER_BOOKLET = 40;
 /** 每首诗句数 roll 区间（含端点）。 */
 export const SIGNAL_LINES_MIN = 4;
 export const SIGNAL_LINES_MAX = 12;
-/** 每句字数上限（prompt 软约束 + 服务端硬截断）。 */
-export const SIGNAL_CHARS_PER_LINE = 24;
 
 /**
  * 诗集封面题记（原创，无版权）。一句悬着的问——整本册子（三幕：被唤醒/完成使命

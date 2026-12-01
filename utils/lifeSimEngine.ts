@@ -349,32 +349,6 @@ export const FESTIVALS: SimFestival[] = [
 
 // ── 向后兼容存根 ──────────────────────────────────────────────
 
-/** @deprecated 物品系统已移除，保留空对象供旧代码兼容 */
-export const ITEM_DEFS: Record<string, { zh: string; emoji: string; basePrice: number; category: string }> = {};
-
-/** @deprecated 活动系统已移除，保留存根供旧代码兼容 */
-export function getActivityLabel(_a: any): { zh: string; emoji: string } {
-    return { zh: '?', emoji: '?' };
-}
-
-/** @deprecated 活动结果系统已移除，保留存根供旧代码兼容 */
-export function applyActivityResult(
-    state: LifeSimState,
-    _npcId: string,
-    _activity: any,
-    _isFestival: boolean
-): { newState: LifeSimState; resultDesc: string } {
-    return { newState: deepClone(state), resultDesc: '活动系统已移除。' };
-}
-
-/** @deprecated 世界库存系统已移除，保留存根供旧代码兼容 */
-export function sellWorldInventory(
-    state: LifeSimState,
-    _isFestivalDay: boolean
-): { newState: LifeSimState; goldEarned: number; desc: string } {
-    return { newState: deepClone(state), goldEarned: 0, desc: '库存系统已移除。' };
-}
-
 // ── 天气生成 ──────────────────────────────────────────────────
 
 export function generateWeather(season: SimSeason): SimWeather {
@@ -519,10 +493,6 @@ export function createNewLifeSimState(): LifeSimState {
 }
 
 // ── 工具函数 ─────────────────────────────────────────────────
-
-export function getNPC(state: LifeSimState, id: string): SimNPC | undefined {
-    return state.npcs.find(n => n.id === id);
-}
 
 export function getFamily(state: LifeSimState, id: string): SimFamily | undefined {
     return state.families.find(f => f.id === id);
@@ -740,86 +710,6 @@ export function applyAddNPC(
     }
 
     return { newState: s, immediateResult: result, pendingDesc };
-}
-
-export function applyMoveNPC(
-    state: LifeSimState,
-    npcId: string,
-    targetFamilyId: string | null
-): ActionResult {
-    const s = deepClone(state);
-    const npc = s.npcs.find(n => n.id === npcId);
-    if (!npc) return { newState: s, immediateResult: '找不到这个NPC。' };
-
-    const oldFamilyId = npc.familyId;
-    const oldFamily = oldFamilyId ? s.families.find(f => f.id === oldFamilyId) : null;
-    const newFamily = targetFamilyId ? s.families.find(f => f.id === targetFamilyId) : null;
-
-    if (oldFamily) {
-        oldFamily.memberIds = oldFamily.memberIds.filter(id => id !== npcId);
-        for (const memberId of oldFamily.memberIds) {
-            const rel = oldFamily.relationships?.[npcId]?.[memberId] ?? 0;
-            const member = s.npcs.find(n => n.id === memberId);
-            if (member) member.mood = clamp(member.mood + (rel < 0 ? 15 : -5));
-        }
-    }
-
-    if (newFamily) {
-        npc.familyId = targetFamilyId;
-        newFamily.memberIds.push(npcId);
-        for (const memberId of newFamily.memberIds.filter(id => id !== npcId)) {
-            const member = s.npcs.find(n => n.id === memberId);
-            if (!member) continue;
-            const compat = personalityCompatibility(npc, member);
-            const base = Math.floor(compat * 30 + (Math.random() * 20 - 10));
-            if (!newFamily.relationships[npcId]) newFamily.relationships[npcId] = {};
-            if (!newFamily.relationships[memberId]) newFamily.relationships[memberId] = {};
-            newFamily.relationships[npcId][memberId] = clamp(base);
-            newFamily.relationships[memberId][npcId] = clamp(base);
-        }
-    } else {
-        npc.familyId = null;
-        s.chaosLevel = clamp(s.chaosLevel + 5, 0, 100);
-    }
-
-    const from = oldFamily ? oldFamily.name : '独居';
-    const to = newFamily ? newFamily.name : '独居';
-    return { newState: s, immediateResult: `${npc.emoji}${npc.name}从${from}搬到了${to}。` };
-}
-
-export function applyGoSolo(
-    state: LifeSimState,
-    npcId: string,
-    newFamilyName?: string
-): ActionResult {
-    const s = deepClone(state);
-    const npc = s.npcs.find(n => n.id === npcId);
-    if (!npc) return { newState: s, immediateResult: '找不到这个NPC。' };
-
-    const oldFamily = npc.familyId ? s.families.find(f => f.id === npc.familyId) : null;
-    if (oldFamily) oldFamily.memberIds = oldFamily.memberIds.filter(id => id !== npcId);
-
-    const newFamilyId = genId();
-    const familyName = newFamilyName || `${npc.name}的单人公寓`;
-    const SOLO_POSITIONS = [
-        { x: 12, y: 55 }, { x: 85, y: 20 }, { x: 50, y: 12 },
-        { x: 88, y: 68 }, { x: 8, y: 72 }, { x: 60, y: 82 },
-    ];
-    const soloPos = SOLO_POSITIONS[s.families.length % SOLO_POSITIONS.length];
-    const newFamily: SimFamily = {
-        id: newFamilyId,
-        name: familyName,
-        emoji: '🏢',
-        memberIds: [npcId],
-        relationships: {},
-        homeX: Math.max(5, Math.min(93, soloPos.x + Math.floor(Math.random() * 8 - 4))),
-        homeY: Math.max(5, Math.min(90, soloPos.y + Math.floor(Math.random() * 8 - 4))),
-    };
-    s.families.push(newFamily);
-    npc.familyId = newFamilyId;
-    s.chaosLevel = clamp(s.chaosLevel + 8, 0, 100);
-
-    return { newState: s, immediateResult: `${npc.emoji}${npc.name}搬出去单住了，在"${familyName}"开始独居生活！${oldFamily ? `${oldFamily.name}的室友们都没想到。` : ''}` };
 }
 
 /** 根据NPC特征生成世界故事叙述 */

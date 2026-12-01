@@ -58,9 +58,6 @@ export const SETTINGS_PAGE_TITLES: Record<SettingsPageId, string> = {
 /** 一页里放了不止一块原内容时，每块要露出自己的小标题，不然分不清。 */
 export const MULTI_SECTION_PAGES: ReadonlySet<SettingsPageId> = new Set<SettingsPageId>(['backup', 'push']);
 
-/** 共用「实时感知配置」那张单子的三页：进页时都要先读一遍配置（Notion 栏位等）。 */
-export const REALTIME_SHEET_PAGES: ReadonlySet<SettingsPageId> = new Set<SettingsPageId>(['realtime', 'diary-sync', 'xhs']);
-
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;

@@ -3,7 +3,7 @@
  *
  * 清理一律先算给她看再删：previewBlobCleanup 只读；真删走 blobGc.runBlobGc，它会自己重扫一遍。
  */
-import { extractRefs, DEFAULT_PREFIX } from '@rei-standard/blob-store';
+import { extractRefs, hashBlob, DEFAULT_PREFIX } from '@rei-standard/blob-store';
 import { DB, openDB } from './db';
 import { iterateLabeledRefChunks } from './blobGc';
 import { currentMaintenanceHolder, releaseMaintenanceLock, tryAcquireMaintenanceLock } from './maintenanceLock';
@@ -15,6 +15,8 @@ const FRESH_MS = 72 * 3600 * 1000;
 export interface BlobCleanupPreview {
     total: { count: number; bytes: number };
     orphan: { count: number; bytes: number; ids: string[] };
+    /** 没人用的里面，跟某张在用的图一个字节不差的；其余是只剩这一份的。 */
+    twins: string[];
     /** 还被用着的图分别在哪，大的在前；一张图只算在第一个用到它的地方。 */
     where: { label: string; count: number; bytes: number }[];
 }
@@ -44,11 +46,14 @@ export async function previewBlobCleanup(now: number = Date.now()): Promise<Blob
     const total = { count: 0, bytes: 0 };
     const orphan = { count: 0, bytes: 0, ids: [] as string[] };
     const where = new Map<string, { label: string; count: number; bytes: number }>();
+    const usedBySize = new Map<number, string[]>();
+    const orphanSize = new Map<string, number>();
     for (const id of await DB.listBlobAssetIds()) {
         const size = (await DB.getBlobAsset(id))?.size ?? 0;
         total.count++; total.bytes += size;
         const label = usedBy.get(id);
         if (label !== undefined) {
+            usedBySize.set(size, [...(usedBySize.get(size) ?? []), id]);
             const row = where.get(label) ?? { label, count: 0, bytes: 0 };
             row.count++; row.bytes += size;
             where.set(label, row);
@@ -59,9 +64,26 @@ export async function previewBlobCleanup(now: number = Date.now()): Promise<Blob
         const ts = parseIdTimestamp(id, now);
         if (ts !== null && now - ts < FRESH_MS) continue;
         if (usedIds.some(u => u.startsWith(id) || id.startsWith(u))) continue;
-        orphan.count++; orphan.bytes += size; orphan.ids.push(id);
+        orphan.count++; orphan.bytes += size; orphan.ids.push(id); orphanSize.set(id, size);
     }
-    return { total, orphan, where: [...where.values()].sort((a, b) => b.bytes - a.bytes) };
+    // 大小一样的才算指纹；算不了指纹（读不到）就当只剩这一份
+    const twins: string[] = [];
+    const hashes = new Map<string, string | null>();
+    const hashOf = async (id: string) => {
+        if (!hashes.has(id)) {
+            const blob = await DB.getBlobAsset(id);
+            hashes.set(id, blob ? await hashBlob(blob).catch(() => null) : null);
+        }
+        return hashes.get(id)!;
+    };
+    for (const id of orphan.ids) {
+        const peers = usedBySize.get(orphanSize.get(id)!) ?? [];
+        if (!peers.length) continue;
+        const mine = await hashOf(id);
+        if (!mine) continue;
+        for (const peer of peers) if (await hashOf(peer) === mine) { twins.push(id); break; }
+    }
+    return { total, orphan, twins, where: [...where.values()].sort((a, b) => b.bytes - a.bytes) };
 }
 
 /**

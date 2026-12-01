@@ -60,10 +60,6 @@ export function removePendingDiary(id: string): void {
     write(read().filter((e) => e.id !== id));
 }
 
-export function hasPendingDiaries(): boolean {
-    return read().length > 0;
-}
-
 /**
  * 排空待写日记: 对每条尝试写入对应后端.
  *  - 成功 → 落一条"角色写了日记"系统消息 + 删除该条 + 调 onSaved 刷新 UI.

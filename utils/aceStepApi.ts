@@ -91,14 +91,6 @@ export const VOICE_PRESETS: VoicePreset[] = [
 export const getVoicePreset = (id: string | undefined | null): VoicePreset =>
   VOICE_PRESETS.find(p => p.id === id) || VOICE_PRESETS[0];
 
-/** Pick a sensible default voice from a character's gender. Falls back to 'auto'. */
-export const inferVoicePresetFromGender = (gender: string | undefined): string => {
-  const g = (gender || '').toLowerCase();
-  if (g === 'female' || g === 'f' || g === '女' || g.includes('female')) return 'female-sweet';
-  if (g === 'male' || g === 'm' || g === '男' || g.includes('male')) return 'male-deep';
-  return 'auto';
-};
-
 interface CacheEntry {
   blob: Blob;
   mimeType: string;

@@ -78,9 +78,6 @@ const announce = (charId: string) => {
 /** 多了一段话也要叫一声，纸面才知道重读 */
 export const notifyDeepTalkChanged = announce;
 
-/** 缓存里这个角色正在进行的那一夜（invited / later / open）；还没读过返回 undefined */
-export const getCachedActiveNight = (charId: string): DeepTalkNight | null | undefined => activeCache.get(charId);
-
 /** 正开着（变纸了）的那一夜的 id，给历史折叠用 */
 export const getCachedOpenNightId = (charId: string): string | null => {
     const night = activeCache.get(charId);

@@ -44,10 +44,6 @@ export function setMinimaxRegion(region: MinimaxRegion | string | undefined | nu
   currentRegion = normalizeMinimaxRegion(region);
 }
 
-export function getMinimaxRegion(): MinimaxRegion {
-  return currentRegion;
-}
-
 export function getMinimaxBaseUrl(region: MinimaxRegion = currentRegion): string {
   return REGION_BASE_URLS[normalizeMinimaxRegion(region)];
 }

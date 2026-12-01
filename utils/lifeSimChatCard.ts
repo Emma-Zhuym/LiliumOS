@@ -60,10 +60,3 @@ export function tryParseLifeSimResetCard(raw: any): LifeSimResetCardData | null 
     };
 }
 
-export function summarizeMainPlots(actions: SimAction[]): { headline?: string; beats: string[] } {
-    const mainPlots = actions.filter(action => action.storyKind === 'main_plot');
-    return {
-        headline: mainPlots[0]?.headline,
-        beats: mainPlots.slice(0, 6).map(action => action.headline || action.description),
-    };
-}

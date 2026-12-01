@@ -1,4 +1,5 @@
 import { allowsAutomaticVR } from '../utils/vrWorld/participation';
+import { keepSameMinute } from '../utils/emClockTick'; // [EM: clock-minute-tick]
 import { logVRApiCall } from '../utils/vrWorld/vrApi';
 import type { VRSessionOutcome } from '../utils/vrWorld/scheduler';
 import type { MemoryPalaceFeatureFlags } from '../types';
@@ -903,7 +904,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // Real-time Clock Sync
   useEffect(() => {
       const timer = setInterval(() => {
-          setVirtualTime(getRealTime());
+          setVirtualTime(prev => keepSameMinute(prev, getRealTime())); // [EM: clock-minute-tick] 分钟没变不重画
       }, 1000);
       return () => clearInterval(timer);
   }, []);

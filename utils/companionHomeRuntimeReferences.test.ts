@@ -109,7 +109,6 @@ describe('CompanionHome touch request boundaries', () => {
     const source = readFileSync(path.resolve(__dirname, '../components/os/CompanionHome.tsx'), 'utf8');
     const appearanceSource = readFileSync(path.resolve(__dirname, '../apps/Appearance.tsx'), 'utf8');
     const frameSource = readFileSync(path.resolve(__dirname, '../components/os/companionFrameStyles.ts'), 'utf8');
-    const layoutSource = readFileSync(path.resolve(__dirname, '../components/os/companionLayoutStyles.ts'), 'utf8');
     const backupSource = readFileSync(path.resolve(__dirname, './desktopSkinBackup.ts'), 'utf8');
 
     expect(source).toContain('data-companion-frame={frameStyle}');
@@ -139,8 +138,6 @@ describe('CompanionHome touch request boundaries', () => {
     expect(source).not.toContain('top-[31%] h-[48vw]');
     expect(appearanceSource).not.toContain('data-testid="companion-frame-style-picker"');
     for (const id of ['mobilegame', 'storycard', 'editorial']) expect(frameSource).not.toContain(`id: '${id}'`);
-    expect(layoutSource).toContain("id: 'stage'");
-    for (const id of ['focus', 'mini']) expect(layoutSource).not.toContain(`id: '${id}'`);
     expect(backupSource).toContain("'companion_frame_style_v1'");
     expect(backupSource).toContain("'companion_layout_v1'");
   });

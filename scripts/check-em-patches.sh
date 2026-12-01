@@ -69,7 +69,6 @@ check "地图备份恢复" context/OSContext.tsx "[EM-START: map-backup-restore]
 check "记账周期规则备份" context/OSContext.tsx "emFinanceRecurringRules"
 
 echo "── Launcher ──"
-check "首页三行/普通页五行分页" utils/launcherPagination.ts "STANDARD_LAUNCHER_PAGE_APPS = 20"
 check "健康图标" constants.tsx "Health: ({ className }) => <Heartbeat"
 check "购物图标" constants.tsx "Shopping: ({ className }) => <Storefront"
 check "地图图标" constants.tsx "Map: ({ className }) => <MapPin"

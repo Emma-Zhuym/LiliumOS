@@ -15,7 +15,6 @@ import {
   type AvatarPerformanceDirection,
 } from './avatarPerformance';
 
-export type AvatarPerformanceQuality = 'basic' | 'high';
 export const AVATAR_PERFORMANCE_REHEARSAL_MAX_TOKENS = 4096;
 export const AVATAR_PERFORMANCE_PERSONA_MAX_CHARS = 200;
 export const AVATAR_PERFORMANCE_PERSONA_MAX_TOKENS = 1024;

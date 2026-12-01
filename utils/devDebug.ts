@@ -238,10 +238,6 @@ export function writeDevDebugFlags(flags: DevDebugFlags): DevDebugFlags {
     return next;
 }
 
-export function updateDevDebugFlags(updater: (flags: DevDebugFlags) => DevDebugFlags): DevDebugFlags {
-    return writeDevDebugFlags(updater(readDevDebugFlags()));
-}
-
 export function subscribeDevDebugFlags(listener: (flags: DevDebugFlags) => void): () => void {
     if (typeof window === 'undefined') return () => {};
 

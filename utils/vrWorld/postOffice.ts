@@ -18,9 +18,6 @@ export const getPostOfficeBase = (): string => {
     try { return (localStorage.getItem(BASE_KEY) || DEFAULT_BASE).replace(/\/+$/, ''); }
     catch { return DEFAULT_BASE; }
 };
-export const setPostOfficeBase = (url: string) => {
-    try { url.trim() ? localStorage.setItem(BASE_KEY, url.trim()) : localStorage.removeItem(BASE_KEY); } catch { /* ignore */ }
-};
 
 export const getDeviceId = (): string => {
     try {
