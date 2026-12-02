@@ -6,8 +6,13 @@ vi.mock('./mcpClient', () => ({
   getEnabledMcpServers: () => servers,
   callMcpTool: (...args: unknown[]) => call(...args),
 }));
+const expand = vi.fn(async (_url: string) => 'https://www.bilibili.com/video/BV1xx411c7mD?share_source=copy');
+vi.mock('./webpageExtractor', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./webpageExtractor')>()),
+  expandShortUrl: (url: string) => expand(url),
+}));
 
-import { attachBiliTranscript, classifyBiliError, cleanTranscript, findBiliSubtitleTool, isBiliShare, resultText, subtitleArgs } from './emBiliTranscript';
+import { attachBiliTranscript, classifyBiliError, resolveBiliVideoUrl, cleanTranscript, findBiliSubtitleTool, isBiliShare, resultText, subtitleArgs } from './emBiliTranscript';
 import { transcriptForPrompt } from './emBiliTranscriptPrompt';
 import { normalizeMessageContent } from './messageFormat';
 
@@ -42,7 +47,7 @@ describe('B 站链接读字幕', () => {
     servers.push(bili);
     call.mockResolvedValue({ success: true, data: { content: [{ type: 'text', text: '[00:01] 先把排骨焯水\n[00:05] 糖醋汁一比二比三' }] } });
     const card = await attachBiliTranscript(page as any, 'https://b23.tv/abc', 'c1');
-    expect(call).toHaveBeenCalledWith(bili, 'get_video_subtitles', { bvid_or_url: 'https://b23.tv/abc' });
+    expect(call).toHaveBeenCalledWith(bili, 'get_video_subtitles', { bvid_or_url: 'https://www.bilibili.com/video/BV1xx411c7mD' });
     expect(card).toMatchObject({ transcript: '先把排骨焯水\n糖醋汁一比二比三', transcriptStatus: 'ok' });
     const text = normalizeMessageContent({ type: 'webpage_card', role: 'user', content: page.title, metadata: { webpage: card } } as any, 'TA', '阿萌');
     expect(text).toContain('视频字幕：\n先把排骨焯水');
@@ -84,6 +89,31 @@ describe('classifyBiliError', () => {
   it('错误码是 COOKIE_EXPIRED 才算过期', () => {
     expect(classifyBiliError(JSON.stringify({ code: 'COOKIE_EXPIRED', message: 'x', next_steps: [] })).status).toBe('login');
     expect(classifyBiliError('Current Bilibili credentials are expired or not logged in.').status).toBe('login');
+  });
+});
+
+describe('resolveBiliVideoUrl', () => {
+  it('链接里有 BV 号就直接用，不展开', async () => {
+    const ex = vi.fn();
+    expect(await resolveBiliVideoUrl({ url: 'https://b23.tv/x', finalUrl: 'https://m.bilibili.com/video/BV1xx411c7mD?p=1' }, 'https://b23.tv/x', ex))
+      .toBe('https://www.bilibili.com/video/BV1xx411c7mD');
+    expect(ex).not.toHaveBeenCalled();
+  });
+  it('只有 b23.tv 短链接：展开后取 BV 号', async () => {
+    const ex = vi.fn(async () => 'https://www.bilibili.com/video/BV1ab411c7mD?share_medium=iphone');
+    expect(await resolveBiliVideoUrl({ url: 'https://b23.tv/abc' }, 'https://b23.tv/abc', ex)).toBe('https://www.bilibili.com/video/BV1ab411c7mD');
+    expect(ex).toHaveBeenCalledWith('https://b23.tv/abc');
+  });
+  it('展开失败或展开后还是没有 BV 号：null', async () => {
+    expect(await resolveBiliVideoUrl({ url: 'https://b23.tv/abc' }, 'https://b23.tv/abc', async () => { throw new Error('504'); })).toBeNull();
+    expect(await resolveBiliVideoUrl({ url: 'https://b23.tv/abc' }, 'https://b23.tv/abc', async () => 'https://www.bilibili.com/')).toBeNull();
+  });
+  it('读字幕时交给 MCP 的是展开后的完整地址', async () => {
+    servers.push(bili);
+    call.mockResolvedValueOnce({ success: true, data: '第一句\n第二句' });
+    const out = await attachBiliTranscript(page as any, 'https://b23.tv/abc', 'c1');
+    expect(out.transcriptStatus).toBe('ok');
+    expect(call.mock.calls[0][2]).toEqual({ bvid_or_url: 'https://www.bilibili.com/video/BV1xx411c7mD' });
   });
 });
 

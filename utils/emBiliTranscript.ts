@@ -10,7 +10,7 @@
  * 参数名也从它的 inputSchema 里挑（bvid_or_url / url / bvid…）。没配 B 站 MCP、mini 不在、视频没字幕，
  * 都退回原来的样子（只有标题），并在卡片上记一句为什么。
  */
-import type { ExtractedWebpage } from './webpageExtractor';
+import { expandShortUrl, type ExtractedWebpage } from './webpageExtractor';
 import { callMcpTool, getEnabledMcpServers, type McpServerConfig, type McpToolDef } from './mcpClient';
 
 /** 卡片里字幕最多存这么多字（上下文里再截短） */
@@ -32,6 +32,34 @@ export const findBiliSubtitleTool = (charId?: string): { server: McpServerConfig
   }
   return null;
 };
+
+// [EM-START: bili-short-link]
+const BV_RE = /BV[0-9A-Za-z]{10}/;
+
+/**
+ * 交给 MCP 的视频地址：它只认带 BV 号的（不会自己展开 b23.tv 短链接），
+ * 手机 B 站 App 分享出来的偏偏是短链接（2026-12-01 阿萌：test 正常，聊天里又读不到）。
+ * 先在跳转后的地址 / 原链接里找 BV 号；都没有就经 sfworker 展开短链接再找。找不到返回 null。
+ */
+export const resolveBiliVideoUrl = async (
+  webpage: Pick<ExtractedWebpage, 'url' | 'finalUrl'>, sharedUrl: string,
+  expand: (url: string) => Promise<string> = expandShortUrl,
+): Promise<string | null> => {
+  const candidates = [webpage.finalUrl, webpage.url, sharedUrl].filter((u): u is string => !!u);
+  const direct = candidates.find(u => BV_RE.test(u));
+  if (direct) return `https://www.bilibili.com/video/${direct.match(BV_RE)![0]}`;
+  const short = candidates.find(u => /b23\.tv\//i.test(u));
+  if (!short) return null;
+  try {
+    const expanded = await expand(short);
+    const bv = expanded.match(BV_RE)?.[0];
+    return bv ? `https://www.bilibili.com/video/${bv}` : null;
+  } catch (error) {
+    console.warn('[bili-transcript] 短链接没展开', error);
+    return null;
+  }
+};
+// [EM-END: bili-short-link]
 
 /** 链接该放进哪个参数：认得的名字优先，不然取第一个必填的字符串参数 */
 export const subtitleArgs = (tool: McpToolDef, url: string): Record<string, string> => {
@@ -110,7 +138,11 @@ export async function attachBiliTranscript(
   const found = findBiliSubtitleTool(charId);
   if (!found) return { ...webpage, transcriptStatus: 'unavailable' };
   toast?.('正在读 B 站字幕…', 'info');
-  const url = webpage.finalUrl && isBiliUrl(webpage.finalUrl) ? webpage.finalUrl : sharedUrl;
+  const url = await resolveBiliVideoUrl(webpage, sharedUrl); // [EM: bili-short-link]
+  if (!url) {
+    toast?.('B 站短链接没展开，找不到是哪个视频；在 B 站里复制带 BV 号的完整链接再发一次，TA 这次只能看到标题', 'error');
+    return { ...webpage, transcriptStatus: 'failed' };
+  }
   try {
     const result = await Promise.race([
       callMcpTool(found.server, found.tool.name, subtitleArgs(found.tool, url)),

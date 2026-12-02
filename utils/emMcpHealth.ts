@@ -49,7 +49,7 @@ export const parseLoginStatus = (text: string): McpLoginState | undefined => {
     return undefined;
 };
 
-const checkLogin = async (server: McpServerConfig, toolNames: string[]): Promise<McpLoginState | undefined> => {
+export const checkLogin = async (server: McpServerConfig, toolNames: string[]): Promise<McpLoginState | undefined> => {
     const name = LOGIN_CHECK_TOOLS.find(n => toolNames.includes(n));
     if (!name) return undefined;
     try {

@@ -15,7 +15,7 @@ import {
     createMcpServer, getMcpUseNativeTools, loadMcpServers, resetMcpSession, saveMcpServers, setMcpUseNativeTools, testMcpConnection,
     type McpServerConfig,
 } from '../../utils/mcpClient';
-import { checkMcpHealth, getMcpHealth, subscribeMcpHealth } from '../../utils/emMcpHealth';
+import { checkLogin, checkMcpHealth, getMcpHealth, subscribeMcpHealth } from '../../utils/emMcpHealth';
 import { relativeAgo } from '../../utils/emSettingsPages';
 import { trackEvent } from '../../utils/analytics';
 import { F } from '../../utils/clayTokens';
@@ -82,6 +82,14 @@ const McpServersPage: React.FC<{
         try {
             const r = await testMcpConnection(server);
             setResults(prev => ({ ...prev, [id]: { tone: r.ok ? 'ok' : 'bad', text: r.message } }));
+            // [EM-START: mcp-login-status] 带登录态的（B 站）测完顺手问一句还登着没有
+            if (r.ok && r.tools?.length) {
+                const login = await checkLogin({ ...server, tools: r.tools }, r.tools.map(t => t.name));
+                if (login) setResults(prev => ({ ...prev, [id]: login === 'ok'
+                    ? { tone: 'ok', text: `${r.message} · 已登录` }
+                    : { tone: 'bad', text: `${r.message} · 登录过期了，要在 mini 上重新扫码` } }));
+            }
+            // [EM-END: mcp-login-status]
             // 失败原因只上报归类后的固定枚举：原始报错里可能带服务器地址和返回内容，不能外发
             if (r.ok) {
                 trackEvent('测试 MCP 服务器连接', { result: r.tools?.length ? 'connected' : 'connected-no-tools' });

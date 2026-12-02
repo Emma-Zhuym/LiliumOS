@@ -28,6 +28,7 @@
 - 登录 Cookie 在 mini 的 `~/.bilibili-mcp/config.json`，扫码要在 mini 本人的大终端窗口里做；没装 ASR，无字幕视频读不到正文
 - **聊天里发 B 站链接读字幕**（2026-10-14）：`apps/Chat.tsx` 建 webpage_card 前，`utils/emBiliTranscript.ts` 从已发现的 MCP 工具清单里找 B 站那台的字幕工具（不写死工具名 / 参数名）读字幕，存 `webpage.transcript`；`utils/messageFormat.ts` 视频分支经 `utils/emBiliTranscriptPrompt.ts`（不带依赖，messageFormat 会进 worker）把字幕喂给角色。两处哨兵 `[EM: bili-transcript]`。**私聊历史要经 `chatPrompts.ts` 的 `[EM: webpage-card-history]` 分支走 `normalizeMessageContent`**——2026-10-22 之前没有这一支，网页卡片只把标题给了角色，字幕和网页正文都白读。全文只带分享后五轮（`WEBPAGE_CARD_FULL_ROUNDS`，按阿萌说话次数算），更早的走 `normalizeMessageContent(..., { brief: true })` 只留开头
 - **登录状态**（2026-11-24，哨兵 `mcp-login-status` / `bili-login-status`）：`utils/emMcpHealth.ts` 体检时对 `LOGIN_CHECK_TOOLS`（只有 `check_bilibili_credentials`，小红书那个要开浏览器别加）问一句，设置 MCP 页与首页提醒行显示；`classifyBiliError` 先认错误码，别改回搜 cookie 关键词（没字幕的报错里也带 Cookie 建议）
+- **短链接**（2026-12-02，哨兵 `bili-short-link`）：MCP 只认带 BV 号的地址，`resolveBiliVideoUrl` 先找 BV 号、没有就经 sfworker `expandShortUrl` 展开 `b23.tv`，交给 MCP 的一律是 `https://www.bilibili.com/video/BV…`；设置里手点「测试连接」也会问登录状态
 - 心跳自己逛 B 站还没做（`docs/ideas.md`）
 
 ## 49. AIStudio2API 常驻 mini（聊天备用线，2026-11-18）

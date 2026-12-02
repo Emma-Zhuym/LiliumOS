@@ -94,6 +94,7 @@ Tailscale Funnel → scripts/home-assistant-proxy.mjs（:18123）
 - **工具回「未登录」/ 凭证失效**：mini 终端重跑第 2 步扫码；`node …/cli.js check` 看状态（不会打印 Cookie）。设置 → MCP 工具里 B 站那一行会写「已登录 / 登录过期」（调 `check_bilibili_credentials`）。转接层每个会话起一个新进程、重新读 config，扫完不用重启服务
 - **刚扫完码又提示「登录过期」**：多半是这个视频这次没给 AI 字幕（同一个视频偶尔一次有一次没有）。`SUBTITLE_UNAVAILABLE` 的报错里带着「配置 Cookie」的建议，2026-11-24 以前会被误认成过期
 - **502 / 连不上**：`launchctl list | grep bilibili`，看 `agent-tools/logs/bilibili-mcp.error.log`
+- **「Invalid Bilibili video ID or URL」**：MCP 只认带 BV 号的地址，不展开 `b23.tv` 短链接。聊天里由 `utils/emBiliTranscript.ts` 的 `resolveBiliVideoUrl` 先经 sfworker 展开；展开失败时手机会提示复制完整链接
 - **「该视频没有可用字幕」**：视频本身没字幕、也没 AI 字幕，没装 ASR 就读不到，属正常
 
 ## 边界
