@@ -9,7 +9,8 @@ import { pathToFileURL } from 'node:url';
 const MAX_BODY_BYTES = 20 * 1024 * 1024; // 带图的请求
 const TOKEN_TTL_MS = 45 * 60 * 1000; // ADC 令牌一小时有效，提前换
 const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000; // 总时长兜底
-const DEFAULT_IDLE_MS = 3 * 60 * 1000; // 连续这么久没新内容才算卡住（Argon 先想后写，首字可能要一两分钟）
+const DEFAULT_IDLE_MS = 3 * 60 * 1000; // 出字以后连续这么久没新内容才算卡住
+const DEFAULT_FIRST_BYTE_MS = 10 * 60 * 1000; // 第一个字之前：Carbon / Argon 先想后写，2026-12-02 实测 Carbon 想了三分多钟才出首字
 
 const json = (res, status, body) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -120,6 +121,7 @@ export const createVertexProxyHandler = ({
   fetchImpl = globalThis.fetch,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   idleMs = DEFAULT_IDLE_MS,
+  firstByteMs = DEFAULT_FIRST_BYTE_MS,
   retryDelaysMs = [2000, 5000], // 429 是共享容量挤满，隔几秒常常就通了
   log = (line) => process.stdout.write(`${line}\n`),
 }) => {
@@ -188,11 +190,13 @@ export const createVertexProxyHandler = ({
     const abortWith = (reason) => () => controller.abort(new Error(reason));
     // 总时长兜底 + 空闲超时：还在出字就不掐（长 HTML 小剧场能写好几分钟），连续 idleMs 没动静才算卡住
     const totalTimer = setTimeout(abortWith('timeout'), timeoutMs);
-    let idleTimer = setTimeout(abortWith('idle'), idleMs);
-    const touch = () => { clearTimeout(idleTimer); idleTimer = setTimeout(abortWith('idle'), idleMs); };
+    // 第一个字到之前按 firstByteMs 等（模型在想），之后按 idleMs
+    let bytes = 0;
+    const waitMs = () => (bytes > 0 ? idleMs : firstByteMs);
+    let idleTimer = setTimeout(abortWith('idle'), waitMs());
+    const touch = () => { clearTimeout(idleTimer); idleTimer = setTimeout(abortWith('idle'), waitMs()); };
     res.on('close', () => { if (!res.writableEnded) controller.abort(new Error('client closed')); });
     const startedAt = Date.now();
-    let bytes = 0;
     const reasonOf = () => String(controller.signal.reason?.message || '');
     try {
       const body = JSON.stringify(payload);
@@ -220,15 +224,15 @@ export const createVertexProxyHandler = ({
           while (true) {
             const { done, value } = await reader.read();
             if (done) break;
-            touch();
             bytes += value.byteLength;
+            touch();
             if (!res.write(value)) await new Promise((r) => res.once('drain', r));
           }
         } catch (error) {
           const reason = reasonOf();
           if (reason === 'client closed') throw error;
           // 流到一半断了：给酒馆一个看得懂的结尾，已经写出来的留着
-          const msg = reason === 'idle' ? `Vertex ${Math.round(idleMs / 1000)} 秒没有新内容，已中断`
+          const msg = reason === 'idle' ? `Vertex ${Math.round(waitMs() / 1000)} 秒没有新内容，已中断`
             : reason === 'timeout' ? `超过 ${Math.round(timeoutMs / 60000)} 分钟，已中断`
               : `Vertex 连接中断：${String(error?.message || error).slice(0, 200)}`;
           if (/event-stream/.test(contentType)) {
@@ -248,7 +252,7 @@ export const createVertexProxyHandler = ({
       log(`[vertex-proxy] ${payload.model} failed ${reason || 'error'} ${Date.now() - startedAt}ms: ${String(error?.message || error).slice(0, 200)}`);
       if (!res.headersSent) {
         const timedOut = reason === 'timeout' || reason === 'idle';
-        json(res, timedOut ? 504 : 502, { error: { message: timedOut ? `Vertex ${Math.round(idleMs / 1000)} 秒没有回音，已中断` : `Vertex 请求失败：${String(error?.message || error).slice(0, 200)}`, type: 'upstream_error' } });
+        json(res, timedOut ? 504 : 502, { error: { message: timedOut ? `Vertex ${Math.round(firstByteMs / 1000)} 秒没有回音，已中断` : `Vertex 请求失败：${String(error?.message || error).slice(0, 200)}`, type: 'upstream_error' } });
       } else if (!res.writableEnded) {
         res.destroy();
       }

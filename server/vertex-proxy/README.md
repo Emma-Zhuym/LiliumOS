@@ -48,7 +48,7 @@ launchctl kickstart -k gui/$(id -u)/cc.liliumos.vertex-proxy
 
 ## 排查
 
-- 日志一行 = 模型、状态码、耗时、字节数；`cut idle` = 连续 3 分钟没新内容被掐，`cut timeout` = 超过 15 分钟总上限。流式被掐时会给客户端发一条错误事件和 `[DONE]`，已写出的保留（2026-11-18 之前是 5 分钟硬上限、直接断连，酒馆的 HTML 小剧场一直挂着）
+- 日志一行 = 模型、状态码、耗时、字节数；`cut idle` = 出字以后连续 3 分钟没新内容被掐，`failed idle` = 10 分钟连第一个字都没等到（Carbon / Argon 先想后写，首字前可能三四分钟没动静，2026-12-02 起首字单独等 10 分钟），`cut timeout` = 超过 15 分钟总上限。流式被掐时会给客户端发一条错误事件和 `[DONE]`，已写出的保留（2026-11-18 之前是 5 分钟硬上限、直接断连，酒馆的 HTML 小剧场一直挂着）
 
 - 404 `Publisher model … was not found`：模型名不对或这个区域没有。2026-11-18 在 global 实测能用：`gemini-4-argon`、`gemini-3.1-pro-preview`、`gemini-3.8-flash`、`gemini-3.5-flash`、`gemini-3.1-flash-lite`；`gemini-3.1-pro`、`gemini-2.5-*` 是 404
 - 429 `Resource exhausted`：Vertex 的共享容量被挤满（新模型常见，hydrogen / carbon 当天一直 429，argon 时好时坏），不是赠金用完。转接会隔 2 秒、5 秒自动重试两次，还不行才报错；放进备用链让下一条接

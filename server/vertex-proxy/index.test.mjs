@@ -225,13 +225,34 @@ test('流到一半卡住：发错误事件和 [DONE] 收尾，已写的保留', 
   } finally { await proxy.close(); }
 });
 
-test('迟迟没有响应头：空闲超时回 504', async () => {
+test('迟迟没有响应头：等过首字时限回 504', async () => {
   const fetchImpl = (_u, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
-  const proxy = await startProxy({ tokenSource: fakeTokens(), fetchImpl, idleMs: 50, timeoutMs: 5000 });
+  const proxy = await startProxy({ tokenSource: fakeTokens(), fetchImpl, idleMs: 20, firstByteMs: 50, timeoutMs: 5000 });
   try {
     const r = await fetch(`${proxy.url}/v1/chat/completions`, {
       method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ model: 'x' }),
     });
     assert.equal(r.status, 504);
+  } finally { await proxy.close(); }
+});
+
+test('先想很久才出首字：超过 idle 但没超首字时限，不掐', async () => {
+  const enc = new TextEncoder();
+  const fetchImpl = async (_u, init) => {
+    await new Promise((r) => setTimeout(r, 120)); // 模型在想，什么都不发
+    if (init.signal.aborted) throw init.signal.reason;
+    return new Response(new ReadableStream({
+      start(c) { c.enqueue(enc.encode('data: {"ok":1}\n\ndata: [DONE]\n\n')); c.close(); },
+    }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
+  };
+  const proxy = await startProxy({ tokenSource: fakeTokens(), fetchImpl, idleMs: 50, firstByteMs: 2000, timeoutMs: 5000 });
+  try {
+    const r = await fetch(`${proxy.url}/v1/chat/completions`, {
+      method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ model: 'x', stream: true }),
+    });
+    assert.equal(r.status, 200);
+    const text = await r.text();
+    assert.match(text, /"ok":1/);
+    assert.doesNotMatch(text, /error/);
   } finally { await proxy.close(); }
 });
