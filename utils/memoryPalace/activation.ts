@@ -59,12 +59,12 @@ export async function spreadActivation(
 
     // 按激活值排序，取 topN
     const sortedActivations = [...activated.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, maxExpand);
+        .sort((a, b) => b[1] - a[1]); // [EM: link-prune] 不先截断：归档的跳过后接着往下补，别白占名额
 
     // 加载被激活的 MemoryNode（跳过 archived —— 它们已被压入 box summary）
     const expandedResults: ScoredMemory[] = [];
-    for (const [nodeId, score] of sortedActivations) {
+    for (const [nodeId, score] of sortedActivations.slice(0, maxExpand * 10)) { // [EM: link-prune] 最多翻 30 条
+        if (expandedResults.length >= maxExpand) break; // [EM: link-prune]
         const node = await MemoryNodeDB.getById(nodeId);
         if (node && !node.archived) {
             expandedResults.push({

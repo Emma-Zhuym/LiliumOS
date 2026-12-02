@@ -5,6 +5,7 @@ import { spreadActivation } from './activation';
 import { DAY_MS, EMOTIONAL_LINK_CAP, topEmotional } from './emEmotionalLinks';
 import { LINK_TYPES, LinkTable, buildAdjacency, compareRecall, expandRecall, planPrune, seedsByVector, normalize, type PlanNode } from './emLinkPrunePlan';
 import { runPruneTrial } from './emLinkPruneRun';
+import { PlanMatcher, deleteDoomed, exportDoomed, idHash, importLinks } from './emLinkPruneApply';
 
 const put = async (store: string, rows: any[]) => {
     const db = await openDB();
@@ -72,7 +73,7 @@ describe('试算', () => {
         }
     });
 
-    it('归档的会白占名额；先去掉归档再挑，留 20 条就不比现在差', async () => {
+    it('有归档的记忆时，留 20 条也不比现在差', async () => {
         for (const seed of [4, 5, 6]) {
             const nodes = nodesOf(240); nodes.forEach((n, i) => { n.archived = i % 3 === 0; });
             const t = randomGraph(240, seed), adj = buildAdjacency(240, t);
@@ -80,8 +81,7 @@ describe('试算', () => {
             const live = nodes.map((_, i) => i).filter(i => !nodes[i].archived);
             const sets = Array.from({ length: 120 }, (_, b) => Array.from({ length: 15 }, (_, k) => ({ node: live[b + k], score: 1 - k * 0.04 })));
             const [r] = compareRecall(nodes, sets, () => 'emotional', t, adj, plan);
-            expect(r.notWorseFixed).toBe(r.tried);
-            expect(r.notWorse).toBeLessThanOrEqual(r.tried);
+            expect(r.notWorse).toBe(r.tried);
         }
     });
 
@@ -158,5 +158,73 @@ describe('试算', () => {
         expect(r.results[2].notWorse).toBe(r.results[2].tried);
         expect(r.results[2].tried).toBeGreaterThan(30);
         expect(await all('memory_links')).toHaveLength(781);
+    });
+});
+
+describe('真清理', () => {
+    const setup = async () => {
+        const real = Array.from({ length: 40 }, (_, i) => node(`n${String(i).padStart(2, '0')}`, i));
+        await put('memory_nodes', real);
+        await put('memory_vectors', real.map((n, i) => ({ memoryId: n.id, charId: 'c', dimensions: 2, vector: new Uint8Array(new Float32Array([1, i * 0.1]).buffer) })));
+        const rows: any[] = [];
+        for (let a = 0; a < 40; a++) for (let b = a + 1; b < 40; b++) rows.push({ id: `l${String(a).padStart(2, '0')}_${String(b).padStart(2, '0')}`, sourceId: real[a].id, targetId: real[b].id, type: 'emotional', strength: 0.55 });
+        rows.push({ id: 't1', sourceId: real[0].id, targetId: real[1].id, type: 'temporal', strength: 0.3 });
+        await put('memory_links', rows);
+        return { real, rows };
+    };
+
+    it('先存文件再删；删的正好是文件里的；导回来跟原来一样', async () => {
+        const { rows } = await setup();
+        const { cleanup } = await runPruneTrial();
+        expect(cleanup.doomed).toBeGreaterThan(0);
+        const file = await exportDoomed(cleanup);
+        expect(file.count).toBe(cleanup.doomed);
+        expect(file.fileName).toMatch(/\.jsonl\.gz$/);
+        expect(await all('memory_links')).toHaveLength(rows.length);
+
+        const r = await deleteDoomed(cleanup, file.hashes);
+        expect(r).toEqual({ deleted: cleanup.doomed, unmatched: 0 });
+        const left = await all('memory_links');
+        expect(left).toHaveLength(rows.length - cleanup.doomed);
+        expect(left.some(l => l.type === 'temporal')).toBe(true);
+        // 每条记忆至少还有 20 条情绪线
+        for (let n = 0; n < 40; n++) {
+            const id = `n${String(n).padStart(2, '0')}`;
+            expect(left.filter(l => l.type === 'emotional' && (l.sourceId === id || l.targetId === id)).length).toBeGreaterThanOrEqual(20);
+        }
+        // 再算一遍：没有要删的了
+        expect((await runPruneTrial()).cleanup.doomed).toBe(0);
+
+        const back = await importLinks(file.blob);
+        expect(back).toEqual({ added: cleanup.doomed, existed: 0, skipped: 0 });
+        const restored = await all('memory_links');
+        expect(restored.sort((a, b) => a.id.localeCompare(b.id))).toEqual([...rows].sort((a, b) => a.id.localeCompare(b.id)));
+        // 再导一次：已有的不覆盖、不重复
+        expect(await importLinks(file.blob)).toEqual({ added: 0, existed: cleanup.doomed, skipped: 0 });
+    });
+
+    it('试算后变了的不删：被加强的、没存进文件的、新长出来的', async () => {
+        const { rows } = await setup();
+        const { cleanup } = await runPruneTrial();
+        const file = await exportDoomed(cleanup);
+        const db = await openDB();
+        const doomedRows: any[] = [];
+        // 找两条计划要删的：一条加强，一条从文件指纹里拿掉
+        const m = new PlanMatcher(cleanup);
+        for (const r of [...rows].sort((a, b) => a.id.localeCompare(b.id))) if (m.doomed(r)) doomedRows.push(r);
+        const strengthened = { ...doomedRows[0], strength: 0.6 };
+        await put('memory_links', [strengthened, { id: 'l00_00x', sourceId: 'n00', targetId: 'n39', type: 'emotional', strength: 0.55 }]);
+        const hashes = file.hashes.filter(h => h !== idHash(doomedRows[1].id));
+        const r = await deleteDoomed(cleanup, hashes);
+        expect(r.deleted).toBe(cleanup.doomed - 2);
+        const left = new Set((await all('memory_links')).map(l => l.id));
+        expect(left.has(doomedRows[0].id)).toBe(true);
+        expect(left.has(doomedRows[1].id)).toBe(true);
+        expect(left.has('l00_00x')).toBe(true);
+        void db;
+    });
+
+    it('别的文件导不进来', async () => {
+        await expect(importLinks(new Blob(['{"kind":"x"}\n']))).rejects.toThrow('不是清理情绪线');
     });
 });

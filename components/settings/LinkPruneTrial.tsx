@@ -1,8 +1,9 @@
-/** 记忆连线：只算不删的试算（[EM: emotional-link-cap]）。 */
+/** 记忆连线：先试算，下面接真清理（[EM: emotional-link-cap]）。 */
 import React, { useEffect, useRef, useState } from 'react';
 import { runPruneTrial, type PruneTrial } from '../../utils/memoryPalace/emLinkPruneRun';
 import { F } from '../../utils/clayTokens';
 import { Group, Row, resultSub } from './SettingsParts';
+import LinkPruneApply from './LinkPruneApply';
 
 const pct = (a: number, b: number) => (b > 0 ? `${(a / b * 100).toFixed(a === b ? 0 : 1)}%` : '—');
 
@@ -30,7 +31,7 @@ const LinkPruneTrial: React.FC = () => {
     const text = (n: number) => `${new Date(trial!.nodes[n].createdAt).toLocaleDateString('zh-CN')} ${trial!.nodes[n].content}`;
     const lines = (ids: number[]) => ids.length ? ids.map(n => <div key={n}>· {text(n)}</div>) : <div>· 没有</div>;
 
-    return (
+    return (<>
         <Group title="清理情绪连线（试算）" foot="只算不删。拿一部分记忆当「你说到的事」，按向量找出 15 条，再看清前清后会补哪 3 条。真聊天时还有日期、人名那些路，跟这里不完全一样。">
             <Row title={trial ? '重新试算' : '试算一下'} sub={busy || (error ? resultSub({ tone: 'bad', text: `没算完：${error}` }) : trial ? undefined : '只算不删，可能要一两分钟')}
                 tone="link" disabled={!!busy} onClick={() => void run()} />
@@ -39,7 +40,7 @@ const LinkPruneTrial: React.FC = () => {
             {trial && trial.unknown > 0 && <Row title="心情改过、算不准的，全留" value={`${trial.unknown.toLocaleString()} 条`} />}
             {trial?.results.map(r => (
                 <Row key={r.cap} title={`每条留 ${r.cap} 条`}
-                    sub={`试了 ${r.tried} 次回想：补进来的不比现在差 ${pct(r.notWorse, r.tried)}（归档的不占名额的话 ${pct(r.notWorseFixed, r.tried)}），连人选都一样 ${pct(r.sameMemories, r.tried)}${r.worstDrop > 0.0005 ? `，最差一次掉 ${(r.worstDrop * 100).toFixed(1)}%` : ''}`}
+                    sub={`试了 ${r.tried} 次回想：补进来的不比现在差 ${pct(r.notWorse, r.tried)}，连人选都一样 ${pct(r.sameMemories, r.tried)}${r.worstDrop > 0.0005 ? `，最差一次掉 ${(r.worstDrop * 100).toFixed(1)}%` : ''}`}
                     value={`剩 ${r.emotionalKept.toLocaleString()}`} />
             ))}
             {pick && pick.examples.length > 0 && <Row title={shown ? '收起例子' : `看 ${pick.examples.length} 组例子（留 20 条）`} tone="link" onClick={() => setShown(v => !v)} />}
@@ -51,7 +52,8 @@ const LinkPruneTrial: React.FC = () => {
                 </div>
             ))}
         </Group>
-    );
+        <LinkPruneApply plan={trial?.cleanup ?? null} onDone={() => setTrial(null)} />
+    </>);
 };
 
 export default LinkPruneTrial;

@@ -4,7 +4,7 @@
  * 规则（阿萌 2026-12-01 定）：每条记忆留最强的 K 条情绪线，有一头选中就留；被加强过的、
  * 算不出原来强度的全留；时间线、因果、人物、隐喻一条不动。
  *
- * 近百万条连线不能全变成对象放内存，读一页就压进定长数组，一条 13 字节。
+ * 近百万条连线不能全变成对象放内存，读一页就压进定长数组。
  */
 import type { LinkType, PersonalityStyle } from './types';
 import { PERSONALITY_WEIGHTS } from './types';
@@ -26,7 +26,14 @@ export interface PlanNode {
     content: string;
 }
 
-/** 按主键顺序存的全部连线。两头都认得的才收。 */
+/** 32 位 FNV-1a。真删时用来认「是不是试算时那一条」，还要两头、种类、强度都对上。 */
+export function idHash(id: string): number {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return h >>> 0;
+}
+
+/** 按主键顺序存的全部连线。两头都认得的才收。一条 17 字节。 */
 export class LinkTable {
     count = 0;
     /** 有一头的记忆不在了、没收进来的。 */
@@ -35,8 +42,10 @@ export class LinkTable {
     target = new Uint32Array(1024);
     strength = new Float32Array(1024);
     type = new Uint8Array(1024);
+    /** id 的指纹（idHash），试算用不着，真删时认人用。 */
+    hash = new Uint32Array(1024);
 
-    push(source: number, target: number, strength: number, type: number) {
+    push(source: number, target: number, strength: number, type: number, hash = 0) {
         if (this.count === this.source.length) {
             const n = this.count * 2;
             const grow = <T extends Uint32Array | Float32Array | Uint8Array>(old: T): T => {
@@ -45,10 +54,10 @@ export class LinkTable {
                 return next;
             };
             this.source = grow(this.source); this.target = grow(this.target);
-            this.strength = grow(this.strength); this.type = grow(this.type);
+            this.strength = grow(this.strength); this.type = grow(this.type); this.hash = grow(this.hash);
         }
         const i = this.count++;
-        this.source[i] = source; this.target[i] = target; this.strength[i] = strength; this.type[i] = type;
+        this.source[i] = source; this.target[i] = target; this.strength[i] = strength; this.type[i] = type; this.hash[i] = hash;
     }
 }
 
@@ -118,12 +127,10 @@ export async function planPrune(
     return results;
 }
 
-/** 跟 spreadActivation 同一套算法：先挑 3 条，再把归档的去掉（归档的会白占名额，真代码也是这样）。 */
+/** 跟 spreadActivation 同一套算法：按分数往下翻（最多 30 条），跳过归档的，凑够 3 条。 */
 export function expandRecall(
     seeds: readonly { node: number; score: number }[], t: LinkTable, adj: ReturnType<typeof buildAdjacency>,
     style: PersonalityStyle, keep: Uint8Array | null, nodes: readonly PlanNode[],
-    /** 先去掉归档的再挑 3 条（真代码现在是反过来的）。 */
-    fixArchived = false,
 ): { node: number; score: number }[] {
     const weights = PERSONALITY_WEIGHTS[style] ?? PERSONALITY_WEIGHTS.emotional;
     const seedSet = new Set(seeds.map(s => s.node));
@@ -133,13 +140,13 @@ export function expandRecall(
             const i = adj.links[p];
             if (keep && !keep[i]) continue;
             const peer = t.source[i] === seed.node ? t.target[i] : t.source[i];
-            if (seedSet.has(peer) || (fixArchived && nodes[peer].archived)) continue;
+            if (seedSet.has(peer)) continue;
             const score = seed.score * t.strength[i] * (weights[LINK_TYPES[t.type[i]]] || 0.2) * DECAY;
             if (score > (activated.get(peer) ?? 0)) activated.set(peer, score);
         }
     }
-    return [...activated].sort((a, b) => b[1] - a[1]).slice(0, EXPAND).map(([node, score]) => ({ node, score }))
-        .filter(x => !nodes[x.node].archived);
+    return [...activated].sort((a, b) => b[1] - a[1]).slice(0, EXPAND * 10)
+        .filter(([node]) => !nodes[node].archived).slice(0, EXPAND).map(([node, score]) => ({ node, score }));
 }
 
 export interface TrialExample { seed: number; before: number[]; after: number[] }
@@ -149,8 +156,6 @@ export interface TrialResult {
     /** 试的轮数；真补进来的总强度不比清前差的轮数；人选也完全一样的轮数。 */
     tried: number;
     notWorse: number;
-    /** 同时修掉「归档的占名额」的话，不比现在差的轮数。 */
-    notWorseFixed: number;
     sameMemories: number;
     /** 强度差的那些轮里，最差的一轮掉了多少（0–1）。 */
     worstDrop: number;
@@ -164,13 +169,12 @@ export function compareRecall(
 ): TrialResult[] {
     const before = seedSets.map(s => expandRecall(s, t, adj, styleOf(s[0].node), null, nodes));
     return [...pruned].map(([cap, plan]) => {
-        const r: TrialResult = { cap, emotionalKept: plan.emotionalKept, tried: seedSets.length, notWorse: 0, notWorseFixed: 0, sameMemories: 0, worstDrop: 0, examples: [] };
+        const r: TrialResult = { cap, emotionalKept: plan.emotionalKept, tried: seedSets.length, notWorse: 0, sameMemories: 0, worstDrop: 0, examples: [] };
         const changed: TrialExample[] = [];
         seedSets.forEach((seeds, k) => {
             const a = before[k], b = expandRecall(seeds, t, adj, styleOf(seeds[0].node), plan.keep, nodes);
             const sum = (l: typeof a) => l.reduce((n, x) => n + x.score, 0);
             const sameMem = a.length === b.length && a.every(x => b.some(y => y.node === x.node));
-            if (sum(expandRecall(seeds, t, adj, styleOf(seeds[0].node), plan.keep, nodes, true)) >= sum(a) - 1e-6) r.notWorseFixed++;
             if (sum(b) >= sum(a) - 1e-6) r.notWorse++;
             else r.worstDrop = Math.max(r.worstDrop, 1 - sum(b) / sum(a));
             if (sameMem) r.sameMemories++;

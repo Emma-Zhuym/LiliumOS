@@ -655,6 +655,7 @@ check "清旧图：整行转文字" utils/blobGc.ts "const text = rowText(row); 
 check "存储页：清理" components/settings/StorageUsagePanel.tsx "<StorageCleanup onCleaned={refreshOverview} />"
 check "清旧图：只清看过的" components/settings/StorageCleanup.tsx "await cleanSeenOrphans(targets);"
 check "记忆情绪线上限" utils/memoryPalace/links.ts "for (const { other, strength } of topEmotional(emotional)) {"
+check "联想补 3 条跳过归档不占名额" utils/memoryPalace/activation.ts "if (expandedResults.length >= maxExpand) break; // [EM: link-prune]"
 check "备份：钉住的 OOC" context/OSContext.tsx "importOocPins(data.emOocPins)"
 check "备份：健康按日归档" context/OSContext.tsx "importExternalHealthDailySummaries(data.emExternalHealthDaily)"
 check "备份：小素材" context/OSContext.tsx "await importSmallAssets(data.emSmallAssets)"

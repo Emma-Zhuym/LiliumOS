@@ -4,9 +4,10 @@ import type { MemoryNode, PersonalityStyle } from './types';
 import { ensureFloat32 } from './db';
 import { emotionalLinkStrength } from './links';
 import {
-    LINK_TYPES, LinkTable, buildAdjacency, compareRecall, normalize, planPrune, seedsByVector,
+    LINK_TYPES, LinkTable, buildAdjacency, idHash, compareRecall, normalize, planPrune, seedsByVector,
     type PlanNode, type TrialResult,
 } from './emLinkPrunePlan';
+import { CLEAN_CAP, type CleanupPlan } from './emLinkPruneApply';
 
 export const TRIAL_CAPS = [8, 12, 20] as const;
 const TRIAL_RECALLS = 300;
@@ -20,6 +21,8 @@ export interface PruneTrial {
     unknown: number;
     dangling: number;
     results: TrialResult[];
+    /** 按每条留 20 条真清理用的计划。 */
+    cleanup: CleanupPlan;
 }
 
 const pageOf = (db: IDBDatabase, store: string, after: IDBValidKey | null, limit: number) =>
@@ -59,7 +62,7 @@ export async function runPruneTrial(onProgress?: (text: string) => void): Promis
         for (const l of rows) {
             const s = indexOf.get(l.sourceId), t = indexOf.get(l.targetId), type = LINK_TYPES.indexOf(l.type);
             if (s === undefined || t === undefined || type < 0) table.skipped++;
-            else table.push(s, t, Number(l.strength) || 0, type);
+            else table.push(s, t, Number(l.strength) || 0, type, idHash(String(l.id)));
         }
         onProgress?.(`读连线 ${(table.count + table.skipped).toLocaleString()} 条…`);
     });
@@ -88,10 +91,12 @@ export async function runPruneTrial(onProgress?: (text: string) => void): Promis
     const style = new Map(chars.map(c => [c.id, ((c as any).personalityStyle || 'emotional') as PersonalityStyle]));
     const names = new Map(chars.map(c => [c.id, c.name]));
     const any = [...pruned.values()][0];
+    const chosen = pruned.get(CLEAN_CAP)!;
     return {
         nodes, charName: id => names.get(id) ?? '',
         linkCount: table.count + table.skipped, dangling: table.skipped,
         emotionalTotal: any.emotionalTotal, strengthened: any.strengthened, unknown: any.unknown,
         results: compareRecall(nodes, seedSets, n => style.get(nodes[n].charId) ?? 'emotional', table, adj, pruned),
+        cleanup: { table, indexOf, keep: chosen.keep, doomed: chosen.emotionalTotal - chosen.emotionalKept },
     };
 }
