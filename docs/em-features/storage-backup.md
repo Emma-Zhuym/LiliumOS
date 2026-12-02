@@ -28,3 +28,11 @@
 - 浏览器下不了（跨域 / https 页面上的 http 图）就交给 mini：后端 `server/agent-backend/imageVault.mjs`，`POST /images/fetch` 代为下载、`POST /images/put` 收手机下好的、`GET /images` 只回数量。**代为下载只认公网地址**（解析出内网 / 本机 / Tailscale 段一律拒，跳转逐跳检查）——mini 本机跑着日历桥接、小红书这些服务，别放宽
 - 仓库在 `<数据目录>/images/`，`<sha256>.<扩展名>` + 同名 `.json`，只收不发；「从 mini 恢复图片」还没做
 - OSContext 网络日志加了 `__sullySuppressNetworkFailureLog`（一行 `[EM: external-images-rescue]`）：图床挂了是预期结果，不点亮 SYSTEM ERROR
+
+## 聊天大图真压（哨兵 `chat-image-compress`，2026-12-01）
+
+`utils/emChatImageCompress.ts` + `components/settings/ChatImageCompress.tsx`，存储页「聊天里的图」试压之后出现。
+
+- 只压聊天消息里引用的、300 KB 以上、不是 JPEG / GIF 的；透明底不压，压完没小到 8 成不换
+- 原地换 `blob_assets` 里同一个 id 的内容，消息不改；JPEG 不压第二遍，所以中途断了重来不会越压越糊
+- 先把原图打成 zip（不压缩，能写 OPFS 就边打边写，借 `emDownloadSink`）存到手机，存好才能压；「用原图包换回来」只换还在的图，删掉的不加回来

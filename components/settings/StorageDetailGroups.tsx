@@ -1,4 +1,4 @@
-/** 存储页：聊天大图试压、记忆宫殿拆开数。都只看不动（[EM: storage-cleanup]）。 */
+/** 存储页：聊天大图试压（下面接真压）、记忆宫殿拆开数（[EM: storage-cleanup]）。 */
 import React, { useEffect, useRef, useState } from 'react';
 import { readChatImageStats, tryCompress, type ChatImageStats } from '../../utils/emChatImageStats';
 import { readMemoryStats, type MemoryStats } from '../../utils/emMemoryStats';
@@ -6,6 +6,7 @@ import { formatBytes } from '../../utils/storageStats';
 import { F, R } from '../../utils/clayTokens';
 import { Group, Row, resultSub } from './SettingsParts';
 import LinkPruneTrial from './LinkPruneTrial';
+import ChatImageCompress from './ChatImageCompress';
 
 const Shot: React.FC<{ blob: Blob; caption: string }> = ({ blob, caption }) => {
     const [url, setUrl] = useState('');
@@ -63,6 +64,7 @@ const StorageDetailGroups: React.FC = () => {
                     </div>
                 )}
             </Group>
+            {images && <ChatImageCompress onDone={() => setImages(null)} />}
 
             <Group title="记忆宫殿" foot="大小是抽样估的，条数是准的。数据库给连线建的索引不算在里面。">
                 <Row title={memory ? '重新数' : '拆开数一下'} sub={sub('memory', memory ? '' : '只看不改') || undefined}

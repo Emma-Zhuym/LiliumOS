@@ -1,6 +1,6 @@
 /**
  * 聊天里的大图有多少、压一遍能省多少（EM 独有，存储页用）。
- * 只读：只挑几张在内存里试压，给她看压前压后，原图一个字节不动。
+ * 只读：只挑几张在内存里试压，给她看压前压后，原图一个字节不动。真压在 emChatImageCompress.ts。
  */
 import { DB } from './db';
 import { DEFAULT_PREFIX, extractRefs } from '@rei-standard/blob-store';
@@ -65,10 +65,8 @@ export async function tryCompress(before: Blob): Promise<CompressOutcome> {
     }
 }
 
-export async function readChatImageStats(
-    compress: (blob: Blob) => Promise<CompressOutcome> = tryCompress,
-    onProgress?: (text: string) => void,
-): Promise<ChatImageStats> {
+/** 聊天消息里图片用到的所有 blob id。 */
+export async function collectChatImageIds(): Promise<Set<string>> {
     const ids = new Set<string>();
     let after: IDBValidKey | null = null;
     for (;;) {
@@ -77,9 +75,16 @@ export async function readChatImageStats(
             if (row?.type !== 'image' || typeof row.content !== 'string') continue;
             for (const ref of extractRefs(row.content)) ids.add(ref.slice(DEFAULT_PREFIX.length));
         }
-        if (page.lastKey === null || page.rows.length < PAGE) break;
+        if (page.lastKey === null || page.rows.length < PAGE) return ids;
         after = page.lastKey;
     }
+}
+
+export async function readChatImageStats(
+    compress: (blob: Blob) => Promise<CompressOutcome> = tryCompress,
+    onProgress?: (text: string) => void,
+): Promise<ChatImageStats> {
+    const ids = await collectChatImageIds();
     const rows: ChatImageRow[] = [];
     for (const id of ids) {
         const blob = await DB.getBlobAsset(id);
