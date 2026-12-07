@@ -842,6 +842,8 @@ export interface DailySchedule {
      * 注入时根据当前时间找到最近的 key，直接使用整段文本，不做拼接。
      */
     flowNarrative?: Record<string, string>;
+    /** 阿萌指出这一天日程哪里错了的原话，同一天重新生成时继续带上（最近 5 条）。 */
+    corrections?: string[]; // [EM: schedule-correction]
 }
 
 export interface RoomGeneratedState {

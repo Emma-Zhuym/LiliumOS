@@ -7,6 +7,9 @@ import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { getDailyScheduleForChar } from './dailySchedule';
 import { formatSleepTimelineTime, getScheduleDateKey, getScheduleWallClock } from './scheduleTime';
 import { getWorldForChar, MapWorld } from './mapWorlds'; // [EM: map-region-id]
+import { buildScheduleCorrectionBlock, buildScheduleDateAnchor, carriedCorrections, mergeScheduleCorrections } from './scheduleCorrection'; // [EM: schedule-correction]
+import { userClockNote } from './emUserClock'; // [EM: schedule-correction]
+import { resolveCharTimeZone } from './timezone'; // [EM: schedule-correction]
 import { loadCharacterContextRange } from './chatContextRange';
 import { ChatPrompts } from './chatPrompts';
 import { cleanApiMessages, flattenImageContentParts } from './promptMessageCleanup';
@@ -327,7 +330,8 @@ export async function generateDailyScheduleForChar(
     char: CharacterProfile,
     userProfile: UserProfile,
     apiConfig: ApiConfig,
-    forceRegenerate: boolean = false
+    forceRegenerate: boolean = false,
+    correction?: string, // [EM: schedule-correction] 阿萌说「哪里错了」的原话
 ): Promise<DailySchedule | null> {
     // 总开关关闭时直接短路，避免副 API / 兜底调用
     if (!isScheduleFeatureOn(char)) return null;
@@ -337,10 +341,11 @@ export async function generateDailyScheduleForChar(
     const today = getScheduleDateKey(char, baseNow);
 
     // Check if already exists
-    if (!forceRegenerate) {
-        const existing = await getDailyScheduleForChar(char, baseNow);
-        if (existing) return existing;
-    }
+    // [EM-START: schedule-correction] 同一天的旧日程要拿来继承纠正、给模型对照
+    const existing = await getDailyScheduleForChar(char, baseNow).catch(() => null);
+    if (!forceRegenerate && existing) return existing;
+    const corrections = mergeScheduleCorrections(carriedCorrections(existing, today), correction);
+    // [EM-END: schedule-correction]
 
     // Preserve cover image from previous schedules
     let coverImage: string | undefined;
@@ -393,9 +398,13 @@ export async function generateDailyScheduleForChar(
     const mapRegionsBlock = buildMapRegionsBlock(mapWorld);
     // [EM-END: map-region-id]
 
-    const prompt = style === 'mindful'
+    const basePrompt = style === 'mindful'
         ? buildMindfulPrompt(baseContext, char, userProfile, today, dayOfWeek, chatHistoryBlock, dailyRhythmBlock, sleepWindowBlock, slotCount)
         : buildLifestylePrompt(baseContext, char, userProfile, today, dayOfWeek, chatHistoryBlock, mapRegionsBlock, dailyRhythmBlock, sleepWindowBlock, slotCount);
+    // [EM-START: schedule-correction] 日期对齐规则 + 阿萌指出的错误（放最后，离输出最近）
+    const dateAnchor = buildScheduleDateAnchor(today, userProfile.name, !!userClockNote(resolveCharTimeZone(char), baseNow.getTime()));
+    const prompt = `${basePrompt}\n\n${dateAnchor}${buildScheduleCorrectionBlock(corrections, existing, userProfile.name)}`;
+    // [EM-END: schedule-correction]
 
     try {
         const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
@@ -465,6 +474,7 @@ export async function generateDailyScheduleForChar(
             generatedAt: Date.now(),
             coverImage,
             flowNarrative,
+            ...(corrections.length ? { corrections } : {}), // [EM: schedule-correction]
         };
 
         await DB.saveDailySchedule(schedule);

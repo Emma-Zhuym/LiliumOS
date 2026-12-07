@@ -2136,21 +2136,23 @@ const Chat: React.FC = () => {
         addToast(exposed ? '已让 TA 发现你在看 👀' : '已悄悄记下 · TA 不知道你看了 🙈', 'info');
     };
 
-    const generateDailySchedule = async (targetChar: typeof char, forceRegenerate: boolean = false) => {
-        if (!targetChar || isScheduleGenerating) return;
+    const generateDailySchedule = async (targetChar: typeof char, forceRegenerate: boolean = false, correction?: string /* [EM: schedule-correction] */): Promise<boolean> => {
+        if (!targetChar || isScheduleGenerating) return false;
         setIsScheduleGenerating(true);
         try {
-            const result = await generateDailyScheduleForChar(targetChar, userProfile, apiConfig, forceRegenerate);
+            const result = await generateDailyScheduleForChar(targetChar, userProfile, apiConfig, forceRegenerate, correction);
             if (result) {
                 setScheduleData(result);
                 // 跨天后台重新生成也要刷云端：不刷的话角色到点照着昨天的作息表说话
                 markAmsgStateDirty({ char: targetChar, userProfile, groups, realtimeConfig });
+                return true;
             }
         } catch (e) {
             console.error('[Schedule] Generation error:', e);
         } finally {
             setIsScheduleGenerating(false);
         }
+        return false;
     };
 
     const handleScheduleStyleChange = async (style: 'lifestyle' | 'mindful') => {
@@ -3788,6 +3790,7 @@ const Chat: React.FC = () => {
                 onScheduleEdit={handleScheduleEdit}
                 onScheduleDelete={handleScheduleDelete}
                 onScheduleReroll={() => generateDailySchedule(char, true)}
+                onScheduleCorrect={(text: string) => generateDailySchedule(char, true, text)} // [EM: schedule-correction]
                 onScheduleCoverChange={handleScheduleCoverChange}
                 onScheduleStyleChange={handleScheduleStyleChange}
                 dailyRhythm={char.dailyRhythm || ''}

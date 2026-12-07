@@ -40,6 +40,7 @@
 - 日程生成入口在聊天工具栏「日程/情绪」，地图 sheet 不放生成按钮（去找 TA 即达）
 - **日程只看最近一天半的聊天**（2026-10-30，`[EM-START: schedule-recent-context]`）：原来跟私聊读同一段范围，几万 token、重排要等好几分钟。最多 120 条、至少 30 条；更早的靠记忆宫殿召回和长期记忆，别改回整段
 - **日程密度**：`CharacterProfile.scheduleSlotCount?` 按角色保存，取值钳制为 5–12、缺省为 8；聊天日程/情绪弹窗的滑块在松手/键盘提交后才重生成，避免拖动时连续调 API。`utils/scheduleGenerator.ts` 的生活系和意识系 prompt 必须严格使用该数量，不能重新写死 5–7 或 8–10。
+- **日程纠正**（2026-12-07，哨兵 `schedule-correction`，`utils/scheduleCorrection.ts` + `components/schedule/ScheduleCorrectionBox.tsx`）：日程卡下面「哪里不对？」写一句，带着这句话和上一版日程重新生成。纠正存在当天 `DailySchedule.corrections`（最近 5 条），同一天换风格 / 调密度 / 改作息 / 点重新生成都继续带着，跨天不带。生成 prompt 末尾每次都加「日期对齐」：聊天里的「明天 / 今天」按那条消息自己的日期折算、便利贴写了日期的以它为准、方括号是记下的日期；角色开了自定义时区时提醒按阿萌那边的日历算。聊天侧 `scheduleInjection` 的 scopeNote 加了一句：表上跟阿萌有关的日期和便利贴对不上时信便利贴，免得回复时两边打架想半天
 
 ## 23. 位置感知聊天
 - `utils/locationService.ts` — 家/学校/多个常去超市的本机地理围栏、地图链接/坐标解析；未命中统一为`在外面`

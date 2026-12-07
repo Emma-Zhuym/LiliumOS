@@ -17,6 +17,7 @@ import type { ContextRangeMode, ContextRangeSnapshot } from '../../utils/chatCon
 import { trackEvent } from '../../utils/analytics';
 import { PHOTO_STYLE_PRESETS } from '../../utils/photoStylePresets';
 import { chatMessageFuzzyMatchesKeyword } from '../../utils/chatMessageSearch';
+import ScheduleCorrectionBox from '../schedule/ScheduleCorrectionBox'; // [EM: schedule-correction]
 
 interface ChatModalsProps {
     settingsGroup?: ChatSettingsGroup; // [EM: standalone-chat-settings]
@@ -142,6 +143,7 @@ interface ChatModalsProps {
     onScheduleEdit?: (index: number, slot: ScheduleSlot) => void;
     onScheduleDelete?: (index: number) => void;
     onScheduleReroll?: () => void;
+    onScheduleCorrect?: (text: string) => Promise<boolean>; // [EM: schedule-correction]
     onScheduleCoverChange?: (dataUrl: string) => void;
     onScheduleStyleChange?: (style: 'lifestyle' | 'mindful') => void;
     dailyRhythm?: string;
@@ -284,7 +286,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     photoStyle, onSetPhotoStyle,
     chatVoiceEnabled, onToggleChatVoice, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
     onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable,
-    scheduleData, isScheduleGenerating, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
+    scheduleData, isScheduleGenerating, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCorrect, onScheduleCoverChange,
     onScheduleStyleChange, dailyRhythm = '', onDailyRhythmChange, sleepWindow, onSleepWindowChange, scheduleSlotCount = 8, onScheduleSlotCountChange, onPlayTheater,
     isScheduleFeatureEnabled, onToggleScheduleFeature,
     isMemoryPalaceEnabled, isVectorizing, vectorizePendingCount, vectorizeProgress,
@@ -1387,6 +1389,15 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             <p className="text-[10px] text-slate-400 text-center mt-3 leading-relaxed">
                                 点击日程项可编辑 · 长按可删除
                             </p>
+                            {/* [EM-START: schedule-correction] */}
+                            {onScheduleCorrect && scheduleData && (
+                                <ScheduleCorrectionBox
+                                    corrections={scheduleData.corrections || []}
+                                    isGenerating={!!isScheduleGenerating}
+                                    onSubmit={onScheduleCorrect}
+                                />
+                            )}
+                            {/* [EM-END: schedule-correction] */}
 
                             {/* 情绪 / 意识流 API — 与日程强制同步 */}
                             {activeCharacter && apiPresets && onAddApiPreset && onSaveEmotion && onClearBuffs && (
