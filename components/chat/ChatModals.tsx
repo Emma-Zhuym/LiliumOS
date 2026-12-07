@@ -1393,6 +1393,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                             {onScheduleCorrect && scheduleData && (
                                 <ScheduleCorrectionBox
                                     corrections={scheduleData.corrections || []}
+                                    dateCheck={scheduleData.dateCheck || []}
                                     isGenerating={!!isScheduleGenerating}
                                     onSubmit={onScheduleCorrect}
                                 />

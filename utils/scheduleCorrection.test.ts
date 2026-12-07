@@ -3,9 +3,12 @@ import type { DailySchedule } from '../types';
 import {
     SCHEDULE_CORRECTIONS_KEEP,
     buildScheduleCorrectionBlock,
+    buildCorrectionSystemMessage,
+    buildDateCheckInstruction,
     buildScheduleDateAnchor,
     carriedCorrections,
     mergeScheduleCorrections,
+    parseDateCheck,
 } from './scheduleCorrection';
 
 const schedule = (date: string, corrections?: string[]): DailySchedule => ({
@@ -40,5 +43,19 @@ describe('scheduleCorrection', () => {
         expect(buildScheduleDateAnchor('2026-12-07', '阿萌', false)).toContain('2026-12-07');
         expect(buildScheduleDateAnchor('2026-12-07', '阿萌', false)).not.toContain('时区');
         expect(buildScheduleDateAnchor('2026-12-07', '阿萌', true)).toContain('时区');
+    });
+
+    it('date check: instruction names today, parser keeps only short strings', () => {
+        expect(buildDateCheckInstruction('2026-12-07', '阿萌')).toContain('dateCheck');
+        expect(parseDateCheck(['阿萌考试 → 2026-12-08 → 不是今天', 3, '  ', null])).toEqual(['阿萌考试 → 2026-12-08 → 不是今天']);
+        expect(parseDateCheck('nope')).toEqual([]);
+        expect(parseDateCheck(Array(10).fill('x'))).toHaveLength(6);
+    });
+
+    it('system message only when there are corrections; own chat lines are not evidence', () => {
+        expect(buildCorrectionSystemMessage([], '阿萌')).toBe('');
+        expect(buildCorrectionSystemMessage(['明天考试'], '阿萌')).toContain('1. 明天考试');
+        expect(buildScheduleDateAnchor('2026-12-07', '阿萌', false)).toContain('不能拿来证明');
+        expect(buildScheduleCorrectionBlock(['x'], schedule('2026-12-07'), '阿萌')).toContain('不算证据');
     });
 });

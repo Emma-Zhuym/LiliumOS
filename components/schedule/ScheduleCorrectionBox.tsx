@@ -9,11 +9,13 @@ import { SCHEDULE_CORRECTION_MAX_LEN } from '../../utils/scheduleCorrection';
 
 interface Props {
     corrections: string[];
+    /** 模型这次写下的「哪件事是几号、是不是今天」 */
+    dateCheck?: string[];
     isGenerating: boolean;
     onSubmit: (text: string) => Promise<boolean>;
 }
 
-const ScheduleCorrectionBox: React.FC<Props> = ({ corrections, isGenerating, onSubmit }) => {
+const ScheduleCorrectionBox: React.FC<Props> = ({ corrections, dateCheck = [], isGenerating, onSubmit }) => {
     const [open, setOpen] = useState(false);
     const [draft, setDraft] = useState('');
     const [failed, setFailed] = useState(false);
@@ -60,6 +62,19 @@ const ScheduleCorrectionBox: React.FC<Props> = ({ corrections, isGenerating, onS
                         <p className="text-xs font-bold" style={{ color: HUE.purple.ink }}>哪里不对？</p>
                         <button type="button" onClick={() => { setOpen(false); setFailed(false); }} className="shrink-0 text-[11px] font-bold" style={{ color: HUE.purple.ink }}>收起</button>
                     </div>
+                    {dateCheck.length > 0 && (
+                        <div className="mb-2 p-2" style={{ background: F.surfaceRaised, borderRadius: R.small }}>
+                            <p className="text-[10px] font-bold" style={{ color: F.textSecondary }}>这一版它是这么理解日期的</p>
+                            <ul className="mt-1 space-y-0.5">
+                                {dateCheck.map((c, i) => (
+                                    <li key={i} className="text-[10px] leading-relaxed" style={{ color: F.textSecondary }}>{c}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                    {corrections.length > 0 && (
+                        <p className="mb-1 text-[10px] font-bold" style={{ color: HUE.purple.ink }}>你纠正过的</p>
+                    )}
                     {corrections.length > 0 && (
                         <ul className="mb-2 space-y-1">
                             {corrections.map((c, i) => (

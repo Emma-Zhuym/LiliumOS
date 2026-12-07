@@ -844,6 +844,8 @@ export interface DailySchedule {
     flowNarrative?: Record<string, string>;
     /** 阿萌指出这一天日程哪里错了的原话，同一天重新生成时继续带上（最近 5 条）。 */
     corrections?: string[]; // [EM: schedule-correction]
+    /** 模型这次自己写下的「哪件事是几号、是不是今天」，显示在纠正框里给阿萌核对。 */
+    dateCheck?: string[]; // [EM: schedule-correction]
 }
 
 export interface RoomGeneratedState {

@@ -42,17 +42,47 @@ export const carriedCorrections = (previous: DailySchedule | null | undefined, t
 export const buildScheduleDateAnchor = (today: string, userName: string, differentTimeZone: boolean): string => {
     const lines = [
         `### 日期对齐（先看这个）`,
-        `下面说的「今天」= ${today}。`,
+        `下面说的「今天」= ${today}（${chineseDateKey(today)}）。`,
         `聊天记录里「今天 / 明天 / 后天 / 昨天 / 下周X」这类说法，按**那条消息自己的日期**折算成具体哪一天，再和 ${today} 比：`,
         `- 前一天说的「明天」才是今天；今天说的「明天」是明天，今天的日程里只能写成「明天要……」的准备或惦记，不能写成今天在做。`,
         `- 「${userName}」的考试、面试、出行之类的安排也一样，日子对不上就别挪到今天。`,
         `- 记忆宫殿里的📌便利贴和记忆写了具体日期的，以那个日期为准；方括号里的是记下这条的日期，不是事情发生的日期。`,
+        // 2026-12-07：错日程「停车场等萌萌考完」注入聊天 → 角色回「在车上晒太阳」→ 重新生成又拿这句当证据补回整套考试。
+        `- 「${userName}」的安排只看 ${userName} 自己说的、便利贴和记忆。你自己今天在聊天里说的「我在干嘛」，是照着之前那版日程说的，那版可能就是错的——不能拿来证明 ${userName} 今天有什么安排。`,
     ];
     if (differentTimeZone) {
         lines.push(`- 「${userName}」和你不在同一个时区（两边的钟见开头「当前时间」）。ta 说的「今天 / 明天」按 ta 那边的日历算，先换成具体日期，再看落在你这边的哪一天。`);
     }
     return `${lines.join('\n')}\n`;
 };
+
+const chineseDateKey = (key: string): string => {
+    const [y, m, d] = key.split('-').map(Number);
+    return y && m && d ? `${y}年${m}月${d}日` : key;
+};
+
+/**
+ * 逼模型先把日期写出来再排日程（2026-12-07：只给规则、只给纠正，模型照样把明天的考试排成今天）。
+ * 先写「这件事是几号、是不是今天」，后面的 slot 就得跟自己写下的对上；结果也显示给阿萌看，
+ * 一眼分得清是日期算错了，还是根本没理纠正。
+ */
+export const buildDateCheckInstruction = (today: string, userName: string): string => `
+### 输出要求补充：先对日期
+输出的 JSON **第一个字段**必须是 "dateCheck"（数组，最多 6 条），然后才是其它字段。
+把聊天记录、便利贴、记忆、「${userName}」的纠正里提到的**有具体日子的安排**（考试、上班、约会、出行、截止日……，${userName}的和你自己的都算）逐条写成：
+"事情 → 具体日期 YYYY-MM-DD → 今天 / 不是今天"，例如 "${userName}考试 → 2026-12-08 → 不是今天"。今天是 ${today}。
+写完 dateCheck 再排 slots：标了「不是今天」的事，slots 里不许写成今天在做。没有这类安排就写空数组 []。
+`;
+
+/** 从模型输出里取 dateCheck，只收字符串，截短，最多 6 条。 */
+export const parseDateCheck = (raw: unknown): string[] =>
+    Array.isArray(raw)
+        ? raw.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map(x => x.trim().slice(0, 120)).slice(0, 6)
+        : [];
+
+/** 纠正单独作为一条 system 消息发：埋在几万字的 user prompt 末尾，长上下文时容易被淹掉。 */
+export const buildCorrectionSystemMessage = (corrections: string[], userName: string): string =>
+    corrections.length === 0 ? '' : `生成日程时必须遵守「${userName}」亲口给出的以下更正，它们优先于聊天记录、记忆和你自己的推断：\n${corrections.map((c, i) => `${i + 1}. ${c}`).join('\n')}`;
 
 /** 用户指出的错误 + 上一版的样子。放在 prompt 最后，离输出最近，模型最不容易忽略。 */
 export const buildScheduleCorrectionBlock = (
@@ -69,7 +99,8 @@ export const buildScheduleCorrectionBlock = (
 ## 「${userName}」指出上一版日程有错，这次必须改正
 ${corrections.map((c, i) => `${i + 1}. ${c}`).join('\n')}
 
-以上是「${userName}」亲口说的事实，优先级高于你从聊天记录里的推断。逐条改正，不要再犯；没被指出的部分可以保留原来的安排。${prevLines ? `\n\n上一版日程（有错，仅供对照）：\n${prevLines}` : ''}
+以上是「${userName}」亲口说的事实，优先级高于你从聊天记录里的推断。逐条改正，不要再犯；没被指出的部分可以保留原来的安排。
+注意：你今天在聊天里说过的自己在做什么（比如在车上、在等人），是照着下面这版错日程说的，**不算证据**，跟着错的那部分一起改掉，别再顺着它把错的安排补回来。${prevLines ? `\n\n上一版日程（有错，仅供对照）：\n${prevLines}` : ''}
 `;
 };
 // [EM-END: schedule-correction]

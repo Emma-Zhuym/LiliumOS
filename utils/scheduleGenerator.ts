@@ -7,7 +7,7 @@ import { injectMemoryPalace } from './memoryPalace/pipeline';
 import { getDailyScheduleForChar } from './dailySchedule';
 import { formatSleepTimelineTime, getScheduleDateKey, getScheduleWallClock } from './scheduleTime';
 import { getWorldForChar, MapWorld } from './mapWorlds'; // [EM: map-region-id]
-import { buildScheduleCorrectionBlock, buildScheduleDateAnchor, carriedCorrections, mergeScheduleCorrections } from './scheduleCorrection'; // [EM: schedule-correction]
+import { buildCorrectionSystemMessage, buildDateCheckInstruction, buildScheduleCorrectionBlock, buildScheduleDateAnchor, carriedCorrections, mergeScheduleCorrections, parseDateCheck } from './scheduleCorrection'; // [EM: schedule-correction]
 import { userClockNote } from './emUserClock'; // [EM: schedule-correction]
 import { resolveCharTimeZone } from './timezone'; // [EM: schedule-correction]
 import { loadCharacterContextRange } from './chatContextRange';
@@ -403,7 +403,8 @@ export async function generateDailyScheduleForChar(
         : buildLifestylePrompt(baseContext, char, userProfile, today, dayOfWeek, chatHistoryBlock, mapRegionsBlock, dailyRhythmBlock, sleepWindowBlock, slotCount);
     // [EM-START: schedule-correction] 日期对齐规则 + 阿萌指出的错误（放最后，离输出最近）
     const dateAnchor = buildScheduleDateAnchor(today, userProfile.name, !!userClockNote(resolveCharTimeZone(char), baseNow.getTime()));
-    const prompt = `${basePrompt}\n\n${dateAnchor}${buildScheduleCorrectionBlock(corrections, existing, userProfile.name)}`;
+    const prompt = `${basePrompt}\n\n${dateAnchor}${buildScheduleCorrectionBlock(corrections, existing, userProfile.name)}${buildDateCheckInstruction(today, userProfile.name)}`;
+    const correctionSystem = buildCorrectionSystemMessage(corrections, userProfile.name);
     // [EM-END: schedule-correction]
 
     try {
@@ -412,7 +413,10 @@ export async function generateDailyScheduleForChar(
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
             body: JSON.stringify({
                 model: apiConfig.model,
-                messages: [{ role: 'user', content: prompt }],
+                messages: [
+                    ...(correctionSystem ? [{ role: 'system', content: correctionSystem }] : []), // [EM: schedule-correction]
+                    { role: 'user', content: prompt },
+                ],
                 temperature: 0.85,
                 max_tokens: 8000
             }),
@@ -450,6 +454,8 @@ export async function generateDailyScheduleForChar(
         })).filter((s: ScheduleSlot) => s.activity);
 
         if (slots.length === 0) return null;
+        const dateCheck = parseDateCheck(parsed.dateCheck); // [EM: schedule-correction]
+        if (dateCheck.length) console.log('[Schedule] dateCheck:', dateCheck);
 
         // Sort by time
         slots.sort((a, b) => a.startTime.localeCompare(b.startTime));
@@ -475,6 +481,7 @@ export async function generateDailyScheduleForChar(
             coverImage,
             flowNarrative,
             ...(corrections.length ? { corrections } : {}), // [EM: schedule-correction]
+            ...(dateCheck.length ? { dateCheck } : {}), // [EM: schedule-correction]
         };
 
         await DB.saveDailySchedule(schedule);
